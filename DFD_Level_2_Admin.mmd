@@ -1,0 +1,29 @@
+flowchart TD
+    ADM["Admin"]
+
+    P71(("7.1 Menu, Weekly Special & Offers"))
+    P72(("7.2 Table Management & Service Mode"))
+    P73(("7.3 Inventory & Wastage Control"))
+    P74(("7.4 User, Support & Reports (PDF/Excel)"))
+
+    D1[("D1: users, roles")]
+    D2[("D2: food_items, weekly_menu, coupons, combo_offers")]
+    D3[("D3: canteen_tables, service_settings")]
+    D4[("D4: ingredients, inventory_transactions, wastage_records")]
+    D5[("D5: orders, payments, complaints, audit_logs")]
+
+    ADM -->|"Add/Edit Dishes, Weekly Menu, Coupons"| P71
+    P71 <-->|"Update Menu & Promotions"| D2
+
+    ADM -->|"Add/Disable Tables, Print QR, Switch Mode"| P72
+    P72 <-->|"Update Tables & Active Service Mode"| D3
+
+    ADM -->|"Stock In/Out, Record Wastage"| P73
+    P73 <-->|"Update Stock, Expiry & Wastage"| D4
+
+    ADM -->|"Verify College ID, Reply Complaints, Export"| P74
+    P74 <-->|"Manage Accounts"| D1
+    P74 <-->|"Refunds, Support & Audit Logs"| D5
+    D4 -->|"Inventory & Wastage Data"| P74
+    P74 -->|"Dashboard KPIs, PDF & Excel Reports"| ADM
+

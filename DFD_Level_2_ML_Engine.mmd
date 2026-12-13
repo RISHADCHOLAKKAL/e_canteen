@@ -1,0 +1,44 @@
+flowchart TD
+    ADM["Admin / Daily Cron"]
+    CUST["Student / Staff"]
+    KIT["Kitchen Staff"]
+
+    P61(("6.1 Demand Prediction (Ridge + Time-Series)"))
+    P62(("6.2 Recommendation (Hybrid CF + Content)"))
+    P63(("6.3 Market Basket (Apriori Rules)"))
+    P64(("6.4 Wastage Prediction (Linear Regression)"))
+    P65(("6.5 Prep Time Prediction (OLS Regression)"))
+    P66(("6.6 Sales Forecasting (Trend + Seasonal)"))
+
+    D1[("D1: users, favorites")]
+    D3[("D3: orders, order_items")]
+    D4[("D4: wastage_records")]
+    D5[("D5: ml_models, ml_training_history, forecasts")]
+    D6[("D6: combo_offers, market_basket_rules")]
+
+    ADM -->|"Train All / Single Model"| P61
+    ADM -->|"Train Models"| P63
+    ADM -->|"Train Models"| P66
+
+    D3 -->|"Historical Item Sales"| P61
+    P61 -->|"Tomorrow / 7d / 30d Qty + Metrics"| D5
+
+    D3 -->|"Order History"| P62
+    D1 -->|"Dietary Pref & Favorites"| P62
+    P62 -->|"Top Personalized Picks"| D5
+    D5 -->|"AI Food Recommendations"| CUST
+
+    D3 -->|"Co-Ordered Baskets"| P63
+    P63 -->|"Support, Confidence, Lift"| D6
+    D6 -->|"Combo Proposals (Approve/Reject)"| ADM
+
+    D4 -->|"Prepared vs Unsold History"| P64
+    P64 -->|"Wastage % & Recommended Prep Qty"| D5
+
+    D3 -->|"Actual Prep Time, Queue, Staff"| P65
+    P65 -->|"Estimated Prep Minutes"| KIT
+
+    D3 -->|"Daily Revenue & Peak Hours"| P66
+    P66 -->|"Revenue Forecast & Top Item"| D5
+    D5 -->|"AI Insights, Metrics & Charts"| ADM
+

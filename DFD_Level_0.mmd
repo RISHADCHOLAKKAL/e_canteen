@@ -1,0 +1,20 @@
+flowchart LR
+    S["Student / Staff"]
+    G["Guest"]
+    K["Kitchen Staff"]
+    A["Admin"]
+
+    SYS(("0.0 AI-Powered E-Canteen System"))
+
+    S -->|"Login, Browse, Table/QR, Order, Demo Pay, Review"| SYS
+    SYS -->|"Discounted Menu, AI Recommendations, Receipt, Token/Status"| S
+
+    G -->|"Quick Login, Order, Demo Pay, Feedback"| SYS
+    SYS -->|"Normal Menu, Receipt, Token/Order Status"| G
+
+    K -->|"Accept/Reject, Update Prep Status, Verify Token/Serve"| SYS
+    SYS -->|"Live Order Queue, Table/Token Info, Low-Stock Alerts"| K
+
+    A -->|"Manage Menu, Tables, Service Mode, Inventory, ML Train"| SYS
+    SYS -->|"Dashboard KPIs, PDF/Excel Reports, AI Forecasts, Audit Logs"| A
+

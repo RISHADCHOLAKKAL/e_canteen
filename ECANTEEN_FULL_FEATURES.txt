@@ -1,0 +1,267 @@
+================================================================================
+       AI-POWERED E-CANTEEN MANAGEMENT SYSTEM - COMPLETE FEATURE SPECIFICATION
+================================================================================
+Project Directory : c:\xampp\htdocs\ecanteen
+Technology Stack  : Core PHP 8+, MySQL / MariaDB (30-Table 5NF Schema),
+                    HTML5, CSS3, Bootstrap 5, JavaScript (Fetch API / AJAX),
+                    Chart.js, Bootstrap Icons, Pure-PHP Machine Learning
+UI Design Theme   : Warm Cream (#FFF9F3 / #FFF1E6), Soft Peach (#F9E4D5 / #EFCBB4),
+                    Dark Chocolate / Espresso (#4A210F / #6B3922 / #A87550),
+                    Playfair Display + Poppins Typography, Fully Responsive
+
+================================================================================
+1. USER ROLES & ROLE-BASED ACCESS CONTROL (RBAC)
+================================================================================
+The system enforces strict server-side role checks (require_role()) so users
+cannot access restricted URLs belonging to other roles.
+
+A. STUDENT / STAFF (student_staff)
+   - Registration with College ID, department, email, phone, and password
+     (register.php).
+   - Secure login with role-tab validation (login.php).
+   - College ID verification support (verified badge & discounted campus pricing).
+   - Discounted Student/Staff food pricing automatically applied across menu,
+     food details, cart, checkout, and receipts.
+   - Personal profile & food preference management (dietary_preference,
+     spice_preference) plus 30-day spending trend chart (profile.php).
+   - Browse menu, search, category/dietary/price/availability filters, and
+     sorting by popularity, rating, and price (menu.php).
+   - View detailed food pages with stock count, preparation time, recipe
+     ingredients, ratings, and customer reviews (food_detail.php).
+   - Smart Cart with real-time dynamic pricing, combo discounts, student/staff
+     coupons, and stock validation (cart.php).
+   - Place orders in either Table Service mode (table selection / QR scan) or
+     Self-Service mode (counter collection token).
+   - Demo payment checkout with UPI Demo, Card Demo, and Wallet Demo options,
+     plus simulated payment-failure testing (payment.php).
+   - Digital payment receipts with itemized breakdown and QR/token info
+     (receipt.php).
+   - Live order status tracking with status timeline, collection token/table
+     badge, and estimated preparation time (order_status.php).
+   - Complete order history with one-click Reorder (history.php).
+   - Favorites management: add/remove favorite dishes (favorites.php).
+   - Personalized AI Food Recommendations based on purchase history, cosine
+     item similarity, dietary preferences, and active season
+     (recommendations.php).
+   - Internal notifications bell with unread badge and notification history
+     (notifications.php).
+   - Submit food reviews & star ratings (food_detail.php), service feedback
+     (quality/speed/hygiene ratings), and complaints with status tracking
+     (support.php).
+
+B. GUEST (guest)
+   - Quick one-click Guest Access login with visitor name (login.php).
+   - Normal (non-discounted) food pricing enforced server-side.
+   - Browse available food, search, filter, sort, and view dish details
+     (menu.php, food_detail.php).
+   - Add items to Smart Cart and place orders (table or self-service token)
+     (cart.php, payment.php).
+   - Track active orders using Order Code or Collection Token
+     (order_status.php).
+   - View digital receipts (receipt.php).
+   - Submit dish reviews, general feedback, and complaints (support.php).
+   - Strictly blocked from Student/Staff-exclusive pages (favorites.php,
+     history.php, recommendations.php, profile.php) and student-only coupons.
+
+C. KITCHEN STAFF (kitchen)
+   - Secure role-verified login (login.php).
+   - Real-time Kitchen Management Dashboard with 5-second AJAX polling and
+     audio/visual new-order alerts (kitchen/index.php, api/kitchen_api.php).
+   - View active Canteen Service Mode (Table Service vs Self-Service) directly
+     on the kitchen board.
+   - Receive incoming orders categorized into New Orders, Preparing Queue,
+     Ready for Serving/Collection, and Completed Today.
+   - Accept incoming orders (automatically computes realistic ML-predicted
+     preparation time) or Reject orders with a reason (automatically triggers
+     stock restoration and refund status update).
+   - Live preparation timer and delayed-order alerts.
+   - For Self-Service orders: Mark Ready -> automatically generates sequential
+     daily collection token (T-01, T-02, ...); Verify collection token before
+     marking Collected.
+   - For Table Service orders: View assigned Table Number (e.g., T01, T02) on
+     every kitchen card; Mark Ready -> Mark Served; automatically releases
+     the table back to Available when served.
+   - View kitchen staff workload and 7-day average preparation time.
+   - Kitchen Ingredient Availability view with low-stock and expiring-soon
+     alerts (kitchen/inventory.php).
+
+D. ADMIN (admin)
+   - Complete Administrative Dashboard with live MySQL KPIs (Today's Sales,
+     Total Revenue, Total Orders, Pending/Completed/Cancelled counts,
+     Registered Students/Staff, Guest Orders, Average Order Value, Low-Stock
+     count) and Chart.js visualizations (Daily/Weekly sales, Category
+     performance, Peak ordering hours) (admin/index.php).
+   - Table Management Dashboard: Add/edit/delete tables (blocked if active
+     orders exist), set table numbers (T01, T02...) & seating capacity,
+     enable/disable tables, view visual Available/Occupied/Disabled status,
+     inspect active orders per table, and generate/print unique Table QR
+     Codes (admin/tables.php, api/tables_api.php).
+   - Admin-Controlled Canteen Service Mode toggle (Table Service vs
+     Self-Service) with confirmation modal; preserves existing active orders'
+     original mode & table assignment when switched mid-service
+     (admin/settings.php, api/tables_api.php).
+   - Menu & Category Management: Create/edit/soft-archive food items, upload
+     food images, set normal & student prices, stock quantities, prep time,
+     complexity score, veg/non-veg, season tag, Today's Special, Bestseller
+     badge, and map recipe ingredients (admin/menu.php, api/admin_api.php).
+   - Weekly Menu Scheduler: Configure Monday-Sunday special dishes and notes
+     with automatic Today's Special syncing (admin/weekly_menu.php).
+   - Order & Demo Payment Management: Filter/inspect all orders, view payment
+     status & transaction refs, process demo cancellations/refunds, and view
+     the Demo Refund Log (admin/orders.php).
+   - Inventory & Wastage Management: Manage raw ingredients (stock_in,
+     stock_out, wastage adjustments), minimum stock thresholds, expiry dates,
+     ingredient transaction ledger, and daily food wastage records
+     (admin/inventory.php, api/inventory_api.php).
+   - Coupons, Combo Offers & Broadcast Notifications: Create/toggle flat or
+     percentage coupons (including student-only rules), create/toggle multi-
+     item combos, and broadcast offer notifications to all users or specific
+     roles (admin/offers.php).
+   - User & Kitchen Staff Management: View all Students, Staff, and Kitchen
+     accounts, verify College IDs, activate/deactivate accounts, and create
+     new Kitchen Staff accounts (admin/users.php).
+   - Complaints, Feedback & Reviews Management: Respond to and resolve customer
+     complaints, review canteen service feedback ratings, and moderate dish
+     reviews (admin/support.php).
+   - Sales, Inventory, Wastage & AI Reports with Chart.js analytics plus
+     pure-PHP binary PDF and Excel (.csv) export (admin/reports.php,
+     api/export_report.php).
+   - AI Insights & ML Model Management Console: View all 6 ML models, status,
+     training history, evaluation metrics (MAE, RMSE, R2, Precision, Recall,
+     F1, Accuracy %), demand forecasts, wastage risk, sales forecast,
+     predicted-vs-actual comparisons, Market Basket combo proposals
+     (Approve/Reject/Modify discount), enable/disable models, and trigger
+     single or full retraining (admin/ai_insights.php, api/ml_api.php).
+   - System Settings & Audit Logs: Configure canteen name, tagline, currency,
+     tax rate, open/close timings, active season, automation toggles, trigger
+     daily cron tasks, and inspect system audit logs (admin/settings.php).
+
+================================================================================
+2. SERVICE MODES & TABLE QR CODE SYSTEM
+================================================================================
+- MODE A: TABLE SERVICE (table_service)
+  * Customers select an available table in Menu/Cart or scan a physical table
+    QR code (?table_qr=TBL-...).
+  * Server-side QR validation verifies the QR token exists, is active, and is
+    not disabled before binding the table to the session.
+  * Occupied tables cannot be double-booked until active orders complete.
+  * Orders store service_mode='table_service' and table_id; table status
+    automatically flips to 'occupied' on checkout and returns to 'available'
+    when Kitchen marks the order 'served'.
+
+- MODE B: SELF-SERVICE (self_service)
+  * Customers order without selecting a table.
+  * When Kitchen marks the order 'ready', a sequential daily Collection Token
+    (T-01, T-02...) is generated.
+  * Kitchen verifies the collection token before marking the order 'collected'.
+
+- SAFE MODE SWITCHING
+  * Admin can switch modes anytime in Admin Settings.
+  * Existing in-flight orders keep their original service_mode and table_id
+    until completion so no active order is corrupted.
+
+================================================================================
+3. ADVANCED FOOD ORDERING, CART, PAYMENT & INVENTORY ENGINE
+================================================================================
+- Automatic Sold-Out Protection: Items automatically show Sold Out when stock
+  reaches 0 or availability is disabled; checkout re-validates stock inside a
+  MySQL transaction with row-level locking (FOR UPDATE).
+- Idempotent Checkout & Demo Payment Safety: Prevents duplicate orders and
+  double-charging via idempotency keys; simulated payment failures roll back
+  without deducting food or ingredient stock.
+- Complete Order Lifecycle:
+  Pending -> Confirmed -> Accepted -> Preparing -> Ready -> Served / Collected
+  (plus Cancelled, Rejected, Refund Requested, Refunded) with timestamped
+  entries in order_status_history.
+- Automatic Ingredient Recipe Deduction (InventoryService):
+  * Each dish maps to raw ingredients in food_ingredients (e.g., Veg Meals ->
+    100g rice, 50g vegetables, 10ml oil).
+  * Confirmed orders automatically deduct exact ingredient quantities inside
+    the order transaction, log inventory_transactions, prevent negative stock,
+    and trigger low-stock notifications to Admin and Kitchen Staff.
+
+================================================================================
+4. REAL PHP MACHINE LEARNING MODULE (6 MODELS)
+================================================================================
+All models train on real MySQL historical records (seeded with 45 days of data
+via sql/seed_historical_data.php + live orders), store versions/metrics in
+ml_training_history, enforce minimum record thresholds ("Insufficient training
+data" when below minimum), and support manual or cron retraining.
+
+1. MODEL 1: Food Demand Prediction (ml/DemandPredictor.php)
+   - Algorithm: Ridge Regression + Day-of-Week & Seasonal Time-Series.
+   - Features : Historical order quantities, day of week, month, seasonal tag.
+   - Outputs  : Tomorrow, 7-day, and 30-day predicted demand per food item,
+                expected sales, reliability label, stored in demand_forecasts.
+   - Metrics  : MAE, RMSE, R2 Score, Accuracy %.
+
+2. MODEL 2: Food Recommendation Engine (ml/RecommendationEngine.php)
+   - Algorithm: Hybrid Item-Item Collaborative Filtering (Cosine Similarity) +
+                Content-Based Scoring (dietary preference & active season).
+   - Outputs  : Top personalized dish recommendations per user with match
+                scores and reasons, stored in ai_recommendations.
+   - Metrics  : Precision@K, Recall@K, F1 Score.
+
+3. MODEL 3: Market Basket Analysis (ml/MarketBasketAnalyzer.php)
+   - Algorithm: Apriori Association Rule Mining.
+   - Outputs  : Co-ordered dish pairs with Support %, Confidence %, and Lift
+                score in market_basket_rules, plus automatic combo discount
+                proposals for Admin approval/rejection.
+
+4. MODEL 4: Food Wastage Prediction (ml/WastagePredictor.php)
+   - Algorithm: Linear Regression + Unsold Ratio Forecasting on
+                wastage_records.
+   - Outputs  : Predicted wastage % and recommended daily preparation quantity
+                per dish (updated in demand_forecasts).
+   - Metrics  : MAE, RMSE.
+
+5. MODEL 5: Preparation Time Prediction (ml/PrepTimePredictor.php)
+   - Algorithm: Multivariate Linear Regression (OLS) on historical orders'
+                actual_prep_min.
+   - Features : Distinct item count, total quantity, complexity score, current
+                kitchen queue depth, and active kitchen staff count.
+   - Outputs  : Realistic estimated preparation minutes at order acceptance.
+   - Metrics  : MAE, RMSE.
+
+6. MODEL 6: Sales & Revenue Forecasting (ml/SalesForecaster.php)
+   - Algorithm: Trend + Day-of-Week Seasonal Linear Forecasting.
+   - Outputs  : Tomorrow, 7-day, and 30-day predicted revenue, expected order
+                count, peak sales hour, and best-selling food item in
+                sales_forecasts.
+   - Metrics  : MAE, RMSE, Accuracy %.
+
+================================================================================
+5. SECURITY, VALIDATION & AUTOMATION
+================================================================================
+- Security Controls:
+  * Passwords hashed with password_hash() / verified with password_verify().
+  * 100% PDO prepared statements against SQL injection.
+  * CSRF token validation on all forms and JSON/POST APIs.
+  * Output escaping via htmlspecialchars() helper e().
+  * Session-based login attempt throttling and session regeneration on login.
+  * Uploaded food image MIME/extension/size validation and .htaccess script
+    execution block in uploads/food/.
+  * Comprehensive action logging in audit_logs.
+
+- Scheduled / On-Demand Automation (cron/daily_tasks.php):
+  * Syncs Today's Special automatically from weekly_menu.
+  * Scans low-stock and expiring-soon ingredients and sends notifications.
+  * Computes daily order/revenue summaries.
+  * Triggers backfill of prediction actuals and automatic retraining of
+    enabled ML models.
+
+================================================================================
+6. COMPLETE 30-TABLE 5NF DATABASE SCHEMA LIST (ecanteen)
+================================================================================
+ 1. roles                  11. canteen_tables        21. favorites
+ 2. users                  12. service_settings      22. complaints
+ 3. categories             13. orders                23. notifications
+ 4. food_items             14. order_items           24. ml_models
+ 5. ingredients            15. order_status_history  25. ml_training_history
+ 6. food_ingredients       16. payments              26. demand_forecasts
+ 7. inventory_transactions 17. reviews               27. sales_forecasts
+ 8. wastage_records        18. coupons               28. ai_recommendations
+ 9. weekly_menu            19. combo_offers          29. market_basket_rules
+10. system_settings        20. combo_items           30. audit_logs
+================================================================================
+

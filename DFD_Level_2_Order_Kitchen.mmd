@@ -1,0 +1,40 @@
+flowchart TD
+    CUST["Student / Staff / Guest"]
+    KIT["Kitchen Staff"]
+
+    P31(("3.1 Validate Stock, Table & Pricing"))
+    P32(("3.2 Process Demo Payment & Lock Stock"))
+    P33(("3.3 Auto-Deduct Recipe Ingredients"))
+    P41(("4.1 Kitchen Accept & Predict Prep Time"))
+    P42(("4.2 Prepare & Mark Ready / Gen Token"))
+    P43(("4.3 Verify Token or Serve & Free Table"))
+
+    D2[("D2: food_items, canteen_tables, service_settings")]
+    D3[("D3: orders, order_items, payments")]
+    D4[("D4: ingredients, food_ingredients, inventory_transactions")]
+
+    CUST -->|"Cart, Coupon, Table/Mode"| P31
+    D2 -->|"Stock, Prices, Table Status"| P31
+    P31 -->|"Validated Total & Lock"| P32
+    CUST -->|"Demo Payment Confirmation"| P32
+    P32 -->|"Save Order & Payment"| D3
+    P32 -->|"Mark Table Occupied"| D2
+    P32 -->|"Digital Receipt"| CUST
+
+    P32 -->|"Confirmed Items"| P33
+    P33 <-->|"Deduct Stock & Log Transaction"| D4
+    P33 -->|"Low-Stock Warning"| KIT
+
+    D3 -->|"New Confirmed Order"| P41
+    KIT -->|"Accept / Reject"| P41
+    P41 -->|"Status Accepted + Est. Prep Time"| D3
+    P41 -->|"Preparing Queue"| P42
+    KIT -->|"Mark Ready"| P42
+    P42 -->|"Generate Token (Self-Service) / Ready"| D3
+    P42 -->|"Order Ready Notification"| CUST
+
+    KIT -->|"Verify Token / Mark Served"| P43
+    P43 -->|"Mark Collected / Served"| D3
+    P43 -->|"Release Table to Available"| D2
+    P43 -->|"Completion Notification"| CUST
+

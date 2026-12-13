@@ -1,0 +1,53 @@
+flowchart TD
+    CUST["Student / Staff / Guest"]
+    KIT["Kitchen Staff"]
+    ADM["Admin"]
+
+    P1(("1.0 Authentication & RBAC"))
+    P2(("2.0 Menu, Table/QR & Cart"))
+    P3(("3.0 Order & Demo Payment"))
+    P4(("4.0 Kitchen & Serving/Token"))
+    P5(("5.0 Inventory & Recipe Deduction"))
+    P6(("6.0 AI / ML Engine"))
+    P7(("7.0 Admin, Reports & Settings"))
+
+    D1[("D1: users, roles")]
+    D2[("D2: food_items, canteen_tables, service_settings")]
+    D3[("D3: orders, order_items, payments")]
+    D4[("D4: ingredients, food_ingredients, inventory_transactions")]
+    D5[("D5: ml_models, demand_forecasts, ai_recommendations, sales_forecasts")]
+
+    CUST -->|"Credentials / Guest Access"| P1
+    P1 <-->|"Verify Role & Session"| D1
+    CUST -->|"Search, Filter, Table QR, Cart Items"| P2
+    P2 <-->|"Prices, Stock, Active Mode & Table"| D2
+    P2 -->|"Validated Cart & Table/Mode"| P3
+    CUST -->|"Demo Payment & Coupon"| P3
+    P3 -->|"Save Order, Payment & Status"| D3
+    P3 -->|"Digital Receipt & Token/Table"| CUST
+
+    P3 -->|"Confirmed Order Items"| P5
+    P5 <-->|"Deduct Recipe Ingredients & Check Low Stock"| D4
+    P5 -->|"Low-Stock / Expiry Alerts"| KIT
+    P5 -->|"Low-Stock / Wastage Alerts"| ADM
+
+    D3 -->|"New / Active Orders"| P4
+    P4 -->|"Order Queue & Table/Token"| KIT
+    KIT -->|"Accept, Preparing, Ready, Serve/Verify Token"| P4
+    P4 -->|"Update Status & Free Table"| D3
+    P4 -->|"Release Table"| D2
+    P4 -->|"Live Status & Notification"| CUST
+
+    D3 -->|"Historical Orders & Prep Times"| P6
+    D4 -->|"Wastage Data"| P6
+    P6 <-->|"Train Models & Store Forecasts/Combos"| D5
+    D5 -->|"Personalized Food Recommendations"| P2
+
+    ADM -->|"Menu, Tables, Service Mode, Offers, ML Train"| P7
+    P7 <-->|"Update Menu, Tables & Mode"| D2
+    P7 <-->|"Manage Users"| D1
+    P7 -->|"Trigger Retraining"| P6
+    D3 -->|"Sales & Order Analytics"| P7
+    D5 -->|"AI Insights & Combo Approvals"| P7
+    P7 -->|"KPIs, PDF/Excel Reports & Audit Logs"| ADM
+
