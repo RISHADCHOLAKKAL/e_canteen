@@ -10,7 +10,7 @@ class TableService {
     public static function getServiceMode(): string {
         try {
             $row = db_fetch_one("SELECT setting_value FROM system_settings WHERE setting_key = 'service_mode'");
-            if ($row && in_array($row['setting_value'], ['table_service', 'self_service'], true)) {
+            if ($row && in_array($row['setting_value'], ['table_service', 'self_service', 'both'], true)) {
                 return $row['setting_value'];
             }
         } catch (Throwable $e) {
@@ -23,13 +23,29 @@ class TableService {
         return self::getServiceMode() === 'table_service';
     }
 
+    public static function allowsTableSelection(): bool {
+        return in_array(self::getServiceMode(), ['table_service', 'both'], true);
+    }
+
+    public static function getCustomerOrderMode(): string {
+        $global = self::getServiceMode();
+        if ($global !== 'both') {
+            return $global;
+        }
+        $pref = $_SESSION['preferred_service_mode'] ?? '';
+        if (in_array($pref, ['table_service', 'self_service'], true)) {
+            return $pref;
+        }
+        return !empty($_SESSION['selected_table_id']) ? 'table_service' : 'self_service';
+    }
+
     public static function setServiceMode(string $mode, int $adminId): array {
-        if (!in_array($mode, ['table_service', 'self_service'], true)) {
+        if (!in_array($mode, ['table_service', 'self_service', 'both'], true)) {
             return ['ok' => false, 'error' => 'Invalid service mode.'];
         }
         db_execute(
             "INSERT INTO system_settings (setting_key, setting_value, setting_group, description)
-             VALUES ('service_mode', ?, 'service', 'Active service mode: table_service or self_service')
+             VALUES ('service_mode', ?, 'service', 'Active service mode: table_service, self_service, or both')
              ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
             [$mode]
         );
@@ -114,6 +130,7 @@ class TableService {
         $_SESSION['selected_table_id'] = (int)$t['id'];
         $_SESSION['selected_table_number'] = $t['table_number'];
         $_SESSION['selected_table_qr'] = $t['qr_code'];
+        $_SESSION['preferred_service_mode'] = 'table_service';
         return ['ok' => true, 'table' => $t];
     }
 
@@ -128,6 +145,7 @@ class TableService {
         $_SESSION['selected_table_id'] = (int)$t['id'];
         $_SESSION['selected_table_number'] = $t['table_number'];
         $_SESSION['selected_table_qr'] = $t['qr_code'];
+        $_SESSION['preferred_service_mode'] = 'table_service';
         return ['ok' => true, 'table' => $t];
     }
 

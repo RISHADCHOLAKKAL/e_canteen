@@ -30,6 +30,12 @@ if ($recModel && (int)$recModel['is_enabled'] === 1 && $recModel['status'] === '
 }
 
 $combos = db_fetch_all("SELECT * FROM combo_offers WHERE status = 'approved' AND is_active = 1 ORDER BY id DESC LIMIT 4");
+$favIds = [];
+if ($uid) {
+    foreach (db_fetch_all("SELECT food_item_id FROM favorites WHERE user_id = ?", [$uid]) as $fr) {
+        $favIds[] = (int)$fr['food_item_id'];
+    }
+}
 $seasonName = strtoupper(current_season());
 
 $pageTitle = 'AI Recommendations';
@@ -73,9 +79,13 @@ require_once __DIR__ . '/includes/header.php';
         <div class="ec-panel small text-muted">Place a couple of orders so our collaborative filter learns your personal taste!</div>
       <?php else: ?>
         <div class="row row-cols-2 row-cols-md-4 g-3">
-          <?php foreach ($personalPicks as $item): ?>
+          <?php foreach ($personalPicks as $item): $isFav = in_array((int)$item['id'], $favIds, true); ?>
             <div class="col">
               <div class="ec-food-card">
+                <button type="button" class="ec-heart-btn <?= $isFav ? 'active' : '' ?>"
+                        onclick="ECCart.toggleFavorite(<?= (int)$item['id'] ?>, this)" title="Favorite">
+                  <i class="bi <?= $isFav ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
+                </button>
                 <div class="ec-food-arch">
                   <img src="<?= e(app_url($item['image_path'])) ?>" alt="<?= e($item['name']) ?>">
                 </div>
@@ -99,9 +109,13 @@ require_once __DIR__ . '/includes/header.php';
         SEASONAL PICKS: <?= e($seasonName) ?>
       </div>
       <div class="row row-cols-2 row-cols-md-4 g-3">
-        <?php foreach ($seasonalPicks as $item): ?>
+        <?php foreach ($seasonalPicks as $item): $isFav = in_array((int)$item['id'], $favIds, true); ?>
           <div class="col">
             <div class="ec-food-card">
+              <button type="button" class="ec-heart-btn <?= $isFav ? 'active' : '' ?>"
+                      onclick="ECCart.toggleFavorite(<?= (int)$item['id'] ?>, this)" title="Favorite">
+                <i class="bi <?= $isFav ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
+              </button>
               <div class="ec-food-arch">
                 <img src="<?= e(app_url($item['image_path'])) ?>" alt="<?= e($item['name']) ?>">
               </div>

@@ -2,10 +2,8 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../services/OrderService.php';
 
-if (is_guest()) {
-    json_response(['ok' => false, 'auth_required' => true, 'error' => 'Please sign in or register to add items and place orders.'], 403);
-}
-require_role(['student_staff', 'admin', 'kitchen'], true);
+ensure_guest_session();
+require_role(['student_staff', 'guest', 'admin', 'kitchen'], true);
 
 if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
     $_SESSION['cart'] = [];

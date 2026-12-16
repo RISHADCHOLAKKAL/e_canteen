@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/services/TableService.php';
+ensure_guest_session();
 require_role(['student_staff', 'guest', 'admin', 'kitchen']);
 
 // Handle Table QR Scan (?qr=...) or deferred pending QR from before login
@@ -20,9 +21,12 @@ if ($qrParam !== '') {
 }
 
 $serviceMode = TableService::getServiceMode();
-$isTableService = ($serviceMode === 'table_service');
+$isBothMode = ($serviceMode === 'both');
+$customerOrderMode = TableService::getCustomerOrderMode();
+$isTableService = ($customerOrderMode === 'table_service');
+$allowsTables = TableService::allowsTableSelection();
 $selectedTable = $isTableService ? TableService::getSessionTable() : null;
-$selectableTables = $isTableService ? TableService::getCustomerSelectableTables() : [];
+$selectableTables = $allowsTables ? TableService::getCustomerSelectableTables() : [];
 
 // Redirect kitchen/admin if they only want menu? Actually let's allow them to preview storefront too!
 $userId = current_user_id();
@@ -48,7 +52,7 @@ $combos = db_fetch_all(
 );
 
 $favIds = [];
-if ($isStudentStaff && $userId) {
+if ($userId) {
     foreach (db_fetch_all("SELECT food_item_id FROM favorites WHERE user_id = ?", [$userId]) as $fr) {
         $favIds[] = (int)$fr['food_item_id'];
     }
@@ -80,7 +84,7 @@ require_once __DIR__ . '/includes/header.php';
           </span>
         <?php else: ?>
           <span class="badge rounded-pill px-3 py-2" style="background:var(--ec-amber-soft); color:var(--ec-espresso); border:1px solid #FFCC80;">
-            Guest Mode (Browse Only): Sign in or register to order
+            Guest Mode: Normal Prices (No Sign-in Needed)
           </span>
         <?php endif; ?>
       </div>
@@ -104,10 +108,29 @@ require_once __DIR__ . '/includes/header.php';
 
   <!-- Active Service Mode Banner & Table Selector -->
   <div class="ec-panel mb-4 py-3 px-3 px-md-4" style="background:<?= $isTableService ? 'var(--ec-bg-warm)' : 'var(--ec-surface-soft)' ?>;">
+    <?php if ($isBothMode): ?>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="badge ec-badge-chocolate rounded-pill">TABLE + SELF-SERVICE</span>
+          <small class="text-muted">Choose how you want to receive this order:</small>
+        </div>
+        <div class="btn-group btn-group-sm" role="group">
+          <button type="button" class="btn <?= !$isTableService ? 'btn-espresso' : 'btn-outline-espresso' ?>" onclick="setMenuOrderMode('self_service')">
+            <i class="bi bi-upc-scan me-1"></i> Self-Service (Token)
+          </button>
+          <button type="button" class="btn <?= $isTableService ? 'btn-espresso' : 'btn-outline-espresso' ?>" onclick="setMenuOrderMode('table_service')">
+            <i class="bi bi-grid-3x3-gap me-1"></i> Table Service
+          </button>
+        </div>
+      </div>
+    <?php endif; ?>
+
     <?php if ($isTableService): ?>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <div>
-          <span class="badge ec-badge-chocolate rounded-pill me-2">TABLE SERVICE MODE</span>
+          <?php if (!$isBothMode): ?>
+            <span class="badge ec-badge-chocolate rounded-pill me-2">TABLE SERVICE MODE</span>
+          <?php endif; ?>
           <?php if ($selectedTable): ?>
             <strong style="color:var(--ec-espresso);">Ordering for Table <?= e($selectedTable['table_number']) ?></strong>
             <small class="text-muted ms-1">(<?= (int)$selectedTable['capacity'] ?> seats)</small>
@@ -137,7 +160,9 @@ require_once __DIR__ . '/includes/header.php';
     <?php else: ?>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
-          <span class="badge ec-badge-chocolate rounded-pill me-2">SELF-SERVICE MODE</span>
+          <?php if (!$isBothMode): ?>
+            <span class="badge ec-badge-chocolate rounded-pill me-2">SELF-SERVICE MODE</span>
+          <?php endif; ?>
           <span class="small fw-medium" style="color:var(--ec-espresso);">Place your order without selecting a table and collect at the counter with your digital token.</span>
         </div>
       </div>
@@ -236,8 +261,6 @@ require_once __DIR__ . '/includes/header.php';
           <?php endif; ?>
           <?php if ($spSoldOut): ?>
             <span class="badge bg-secondary px-3 py-2 rounded-pill">Sold out</span>
-          <?php elseif ($isGuest): ?>
-            <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-outline-espresso btn-sm rounded-pill">Sign in to Order</a>
           <?php else: ?>
             <div class="ec-qty-stepper">
               <button type="button" class="ec-qty-btn" onclick="ECCart.update(<?= (int)$todaysSpecial['id'] ?>, -1)">-</button>
@@ -309,15 +332,20 @@ require_once __DIR__ . '/includes/header.php';
              data-cat="<?= e($item['category_slug']) ?>"
              data-veg="<?= (int)$item['is_veg'] ?>">
           <div class="ec-food-card">
+            <?php if ($userId): ?>
+              <button type="button" class="ec-heart-btn <?= $isFav ? 'active' : '' ?>"
+                      onclick="ECCart.toggleFavorite(<?= (int)$item['id'] ?>, this)" title="Favorite">
+                <i class="bi <?= $isFav ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
+              </button>
+            <?php else: ?>
+              <button type="button" class="ec-heart-btn"
+                      onclick="EC.toast('Sign in to save favorites!', 'info')" title="Sign in to Favorite">
+                <i class="bi bi-heart"></i>
+              </button>
+            <?php endif; ?>
             <div class="ec-food-arch">
-              <?php if ($isStudentStaff): ?>
-                <button type="button" class="ec-heart-btn <?= $isFav ? 'active' : '' ?>"
-                        onclick="ECCart.toggleFavorite(<?= (int)$item['id'] ?>, this)" title="Favorite">
-                  <i class="bi <?= $isFav ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
-                </button>
-              <?php endif; ?>
               <?php if ((int)$item['is_bestseller'] === 1): ?>
-                <span class="badge position-absolute top-0 start-0 m-2 rounded-pill" style="background:var(--ec-espresso); color:#fff; font-size:0.68rem;">
+                <span class="badge position-absolute bottom-0 start-0 m-2 rounded-pill" style="background:var(--ec-espresso); color:#fff; font-size:0.68rem; z-index:2;">
                   Bestseller
                 </span>
               <?php endif; ?>
@@ -355,8 +383,6 @@ require_once __DIR__ . '/includes/header.php';
 
               <?php if ($soldOut): ?>
                 <span class="badge bg-secondary px-3 py-2 rounded-pill">Sold out</span>
-              <?php elseif ($isGuest): ?>
-                <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-outline-espresso btn-sm rounded-pill px-3">Sign in to Order</a>
               <?php else: ?>
                 <div class="ec-qty-stepper">
                   <button type="button" class="ec-qty-btn" onclick="ECCart.update(<?= (int)$item['id'] ?>, -1)">-</button>
@@ -388,6 +414,12 @@ async function selectMenuTable(tableId) {
   const res = await EC.api('api/tables_api.php?action=select_table', { method: 'POST', body: { table_id: tableId } });
   if (res.ok) location.reload();
   else EC.toast(res.error || 'Could not select table', 'error');
+}
+
+async function setMenuOrderMode(mode) {
+  const res = await EC.api('api/tables_api.php?action=set_customer_mode', { method: 'POST', body: { service_mode: mode } });
+  if (res.ok) location.reload();
+  else EC.toast(res.error || 'Could not switch mode', 'error');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -428,26 +460,25 @@ document.addEventListener('DOMContentLoaded', () => {
       const priceHtml = isStudentStaff
         ? `<span class="ec-price-old">${EC.money(it.normal_price)}</span><span class="ec-price-now">${EC.money(it.student_price)}</span>`
         : `<span class="ec-price-normal">${EC.money(it.normal_price)}</span>`;
-      const heartHtml = isStudentStaff
+      const heartHtml = !isGuest
         ? `<button type="button" class="ec-heart-btn ${it.is_favorite ? 'active' : ''}" onclick="ECCart.toggleFavorite(${it.id}, this)" title="Favorite"><i class="bi ${it.is_favorite ? 'bi-heart-fill' : 'bi-heart'}"></i></button>`
-        : '';
+        : `<button type="button" class="ec-heart-btn" onclick="EC.toast('Sign in to save favorites!', 'info')" title="Sign in to Favorite"><i class="bi bi-heart"></i></button>`;
       const bestHtml = Number(it.is_bestseller) === 1
-        ? `<span class="badge position-absolute top-0 start-0 m-2 rounded-pill" style="background:var(--ec-espresso);color:#fff;font-size:0.68rem;">Bestseller</span>`
+        ? `<span class="badge position-absolute bottom-0 start-0 m-2 rounded-pill" style="background:var(--ec-espresso);color:#fff;font-size:0.68rem;z-index:2;">Bestseller</span>`
         : '';
       const actionHtml = it.sold_out
         ? `<span class="badge bg-secondary px-3 py-2 rounded-pill">Sold out</span>`
-        : (isGuest
-            ? `<a href="${EC.url('logout.php?next=login')}" class="btn btn-outline-espresso btn-sm rounded-pill px-3">Sign in to Order</a>`
-            : `<div class="ec-qty-stepper">
-                 <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, -1)">-</button>
-                 <span class="ec-qty-val" data-qty-for="${it.id}">${cartMap[String(it.id)] || 0}</span>
-                 <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, 1)">+</button>
-               </div>`);
+        : `<div class="ec-qty-stepper">
+             <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, -1)">-</button>
+             <span class="ec-qty-val" data-qty-for="${it.id}">${cartMap[String(it.id)] || 0}</span>
+             <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, 1)">+</button>
+           </div>`;
 
       return `<div class="col">
         <div class="ec-food-card">
+          ${heartHtml}
           <div class="ec-food-arch">
-            ${heartHtml}${bestHtml}
+            ${bestHtml}
             <a href="${EC.url('food_detail.php?id=' + it.id)}" class="d-flex align-items-center justify-content-center w-100 h-100">
               <img src="${EC.url(it.image_path)}" alt="${EC.escapeHtml(it.name)}">
             </a>

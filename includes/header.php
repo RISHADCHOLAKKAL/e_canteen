@@ -25,7 +25,7 @@ if (!empty($_SESSION['cart']) && is_array($_SESSION['cart'])) {
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="<?= e(app_url('assets/css/style.css')) ?>" rel="stylesheet">
+  <link href="<?= e(app_url('assets/css/style.css')) ?>?v=<?= @filemtime(__DIR__ . '/../assets/css/style.css') ?: '1' ?>" rel="stylesheet">
   <script>
     window.EC_BASE = <?= json_encode(BASE_URL === '' ? '' : BASE_URL) ?>;
     window.EC_CSRF = <?= json_encode(csrf_token()) ?>;
@@ -62,14 +62,10 @@ if (!empty($_SESSION['cart']) && is_array($_SESSION['cart'])) {
             <i class="bi bi-bell"></i>
             <span class="ec-badge-count <?= $unreadNotifs > 0 ? '' : 'd-none' ?>" id="navNotifBadge"><?= $unreadNotifs ?></span>
           </a>
-          <?php if (!is_guest()): ?>
           <a href="<?= e(app_url('cart.php')) ?>" class="ec-icon-btn" title="My Cart">
             <i class="bi bi-cart3"></i>
             <span class="ec-badge-count <?= $cartCount > 0 ? '' : 'd-none' ?>" id="navCartBadge"><?= $cartCount ?></span>
           </a>
-          <?php else: ?>
-            <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-espresso btn-sm d-none d-md-inline-flex">Sign In / Register</a>
-          <?php endif; ?>
           <?php if (is_student_or_staff()): ?>
             <a href="<?= e(app_url('profile.php')) ?>" class="btn btn-outline-espresso btn-sm d-none d-md-inline-flex">
               <i class="bi bi-person-circle"></i> <?= e(explode(' ', current_user_name())[0]) ?>
@@ -83,6 +79,10 @@ if (!empty($_SESSION['cart']) && is_array($_SESSION['cart'])) {
             <i class="bi bi-box-arrow-right"></i>
           </a>
         <?php else: ?>
+          <a href="<?= e(app_url('cart.php')) ?>" class="ec-icon-btn" title="My Cart">
+            <i class="bi bi-cart3"></i>
+            <span class="ec-badge-count <?= $cartCount > 0 ? '' : 'd-none' ?>" id="navCartBadge"><?= $cartCount ?></span>
+          </a>
           <a href="<?= e(app_url('login.php')) ?>" class="btn btn-espresso btn-sm">Login <i class="bi bi-arrow-right"></i></a>
         <?php endif; ?>
         <button class="ec-icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileNavDrawer" aria-label="Open menu">
@@ -100,12 +100,7 @@ if (!empty($_SESSION['cart']) && is_array($_SESSION['cart'])) {
   </div>
   <div class="offcanvas-body d-flex flex-column gap-2">
     <a class="btn btn-outline-espresso justify-content-start" href="<?= e(app_url('menu.php')) ?>"><i class="bi bi-grid"></i> Menu Home</a>
-    <?php if (!is_guest()): ?>
-      <a class="btn btn-outline-espresso justify-content-start" href="<?= e(app_url('cart.php')) ?>"><i class="bi bi-cart3"></i> My Cart</a>
-    <?php else: ?>
-      <a class="btn btn-espresso justify-content-start" href="<?= e(app_url('logout.php?next=login')) ?>"><i class="bi bi-box-arrow-in-right"></i> Sign In to Order</a>
-      <a class="btn btn-canteen justify-content-start" href="<?= e(app_url('logout.php?next=register')) ?>"><i class="bi bi-person-plus"></i> Register</a>
-    <?php endif; ?>
+    <a class="btn btn-outline-espresso justify-content-start" href="<?= e(app_url('cart.php')) ?>"><i class="bi bi-cart3"></i> My Cart</a>
     <a class="btn btn-outline-espresso justify-content-start" href="<?= e(app_url('order_status.php')) ?>"><i class="bi bi-clock-history"></i> Track Order</a>
     <?php if (is_student_or_staff()): ?>
       <a class="btn btn-outline-espresso justify-content-start" href="<?= e(app_url('favorites.php')) ?>"><i class="bi bi-heart"></i> Favorites</a>

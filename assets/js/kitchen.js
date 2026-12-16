@@ -68,7 +68,7 @@ window.ECKitchen = {
     const summary = document.getElementById('kitchenTablesSummary');
     if (!panel || !grid) return;
 
-    if (mode !== 'table_service') {
+    if (mode !== 'table_service' && mode !== 'both') {
       panel.classList.add('d-none');
       return;
     }
@@ -140,9 +140,14 @@ window.ECKitchen = {
   renderStats(s, mode) {
     const modeBadge = document.getElementById('kitchenServiceModeBadge');
     if (modeBadge && mode) {
-      const isTbl = mode === 'table_service';
-      modeBadge.textContent = isTbl ? 'MODE: TABLE SERVICE' : 'MODE: SELF-SERVICE';
-      modeBadge.className = 'badge rounded-pill px-3 py-2 ' + (isTbl ? 'ec-badge-caramel' : 'ec-badge-sage');
+      if (mode === 'both') {
+        modeBadge.textContent = 'MODE: TABLE + SELF-SERVICE';
+        modeBadge.className = 'badge rounded-pill px-3 py-2 ec-badge-chocolate';
+      } else {
+        const isTbl = mode === 'table_service';
+        modeBadge.textContent = isTbl ? 'MODE: TABLE SERVICE' : 'MODE: SELF-SERVICE';
+        modeBadge.className = 'badge rounded-pill px-3 py-2 ' + (isTbl ? 'ec-badge-caramel' : 'ec-badge-sage');
+      }
     }
     document.getElementById('statNew').textContent = 'New: ' + s.new_count;
     document.getElementById('statPrep').textContent = 'Preparing: ' + s.preparing_count;

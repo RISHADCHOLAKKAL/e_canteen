@@ -5,6 +5,7 @@ require_once __DIR__ . '/../services/TableService.php';
 $action = $_GET['action'] ?? 'list';
 
 if ($action === 'list') {
+    ensure_guest_session();
     require_role(['student_staff', 'guest', 'kitchen', 'admin'], true);
     $mode = TableService::getServiceMode();
     if (is_admin() || is_kitchen()) {
@@ -20,9 +21,10 @@ require_api_csrf();
 $data = read_json_input();
 
 if ($action === 'select_table') {
+    ensure_guest_session();
     require_role(['student_staff', 'guest', 'admin'], true);
-    if (!TableService::isTableService()) {
-        json_response(['ok' => false, 'error' => 'Table selection is only available in Table Service mode.'], 400);
+    if (!TableService::allowsTableSelection()) {
+        json_response(['ok' => false, 'error' => 'Table selection is only available in Table Service or Hybrid mode.'], 400);
     }
     $tid = (int)($data['table_id'] ?? 0);
     if ($tid === 0) {
@@ -30,7 +32,27 @@ if ($action === 'select_table') {
         json_response(['ok' => true, 'cleared' => true]);
     }
     $res = TableService::bindSelectedTableId($tid);
+    if ($res['ok']) {
+        $_SESSION['preferred_service_mode'] = 'table_service';
+    }
     json_response($res, $res['ok'] ? 200 : 400);
+}
+
+if ($action === 'set_customer_mode') {
+    ensure_guest_session();
+    require_role(['student_staff', 'guest', 'admin'], true);
+    if (TableService::getServiceMode() !== 'both') {
+        json_response(['ok' => false, 'error' => 'Customer mode switching is only available when Table + Self-Service is enabled.'], 400);
+    }
+    $pref = $data['service_mode'] ?? '';
+    if (!in_array($pref, ['table_service', 'self_service'], true)) {
+        json_response(['ok' => false, 'error' => 'Invalid service preference.'], 400);
+    }
+    $_SESSION['preferred_service_mode'] = $pref;
+    if ($pref === 'self_service') {
+        unset($_SESSION['selected_table_id'], $_SESSION['selected_table_number'], $_SESSION['selected_table_qr']);
+    }
+    json_response(['ok' => true, 'preferred_service_mode' => $pref]);
 }
 
 // All mutating management actions require Admin

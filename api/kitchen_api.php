@@ -68,7 +68,7 @@ if ($action === 'board') {
     );
 
     $serviceMode = TableService::getServiceMode();
-    $tables = $serviceMode === 'table_service' ? TableService::listTablesWithOrders() : [];
+    $tables = in_array($serviceMode, ['table_service', 'both'], true) ? TableService::listTablesWithOrders() : [];
 
     json_response([
         'ok' => true,

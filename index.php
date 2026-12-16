@@ -15,6 +15,7 @@ if (is_logged_in()) {
 $specialId = resolve_todays_special_id();
 $todaysSpecial = $specialId ? db_fetch_one("SELECT f.*, c.name AS category_name FROM food_items f JOIN categories c ON c.id=f.category_id WHERE f.id=?", [$specialId]) : null;
 $specials = db_fetch_all("SELECT * FROM food_items WHERE is_available = 1 ORDER BY is_bestseller DESC, popularity_score DESC LIMIT 5");
+$combos = db_fetch_all("SELECT co.* FROM combo_offers co WHERE co.status = 'approved' AND co.is_active = 1 ORDER BY co.id ASC LIMIT 4");
 $categories = db_fetch_all("SELECT * FROM categories WHERE is_active = 1 ORDER BY display_order ASC");
 $menuItems = db_fetch_all("SELECT f.*, c.slug AS category_slug FROM food_items f JOIN categories c ON c.id=f.category_id WHERE f.is_available = 1 ORDER BY f.popularity_score DESC LIMIT 12");
 $stats = db_fetch_one("SELECT COUNT(*) AS orders_cnt FROM orders WHERE order_status = 'collected'");
@@ -22,6 +23,7 @@ $userCnt = db_fetch_one("SELECT COUNT(*) AS u_cnt FROM users WHERE is_active = 1
 
 $pageTitle = 'Welcome';
 $activeNav = 'menu';
+$extraScripts = ['assets/js/cart.js'];
 require_once __DIR__ . '/includes/header.php';
 ?>
 <main class="container py-4">
@@ -35,11 +37,11 @@ require_once __DIR__ . '/includes/header.php';
           Skip the canteen queue with instant online ordering, live kitchen token tracking, student/staff campus discounts, and AI-powered meal recommendations.
         </p>
         <div class="d-flex flex-wrap gap-2">
-          <a href="<?= e(app_url('login.php')) ?>" class="btn btn-espresso">
+          <a href="<?= e(app_url('menu.php')) ?>" class="btn btn-espresso">
             Order Online <i class="bi bi-arrow-right"></i>
           </a>
-          <a href="<?= e(app_url('login.php?tab=guest')) ?>" class="btn btn-outline-espresso">
-            Continue as Guest
+          <a href="<?= e(app_url('login.php')) ?>" class="btn btn-outline-espresso">
+            Student / Staff Login
           </a>
         </div>
       </div>
@@ -74,6 +76,9 @@ require_once __DIR__ . '/includes/header.php';
       <?php foreach ($specials as $item): ?>
         <div class="col">
           <div class="ec-food-card">
+            <a href="<?= e(app_url('login.php')) ?>" class="ec-heart-btn" title="Sign in to Favorite">
+              <i class="bi bi-heart"></i>
+            </a>
             <div class="ec-food-arch">
               <img src="<?= e(app_url($item['image_path'])) ?>" alt="<?= e($item['name']) ?>">
             </div>
@@ -83,9 +88,9 @@ require_once __DIR__ . '/includes/header.php';
                 <span class="ec-price-old"><?= e(money($item['normal_price'])) ?></span>
                 <span class="ec-price-now"><?= e(money($item['student_price'])) ?></span>
               </div>
-              <a href="<?= e(app_url('login.php')) ?>" class="ec-icon-btn" style="width:34px;height:34px;" title="Order">
+              <button type="button" class="ec-icon-btn" style="width:34px;height:34px;" onclick="ECCart.update(<?= (int)$item['id'] ?>, 1)" title="Add to Cart">
                 <i class="bi bi-cart-plus"></i>
-              </a>
+              </button>
             </div>
           </div>
         </div>
@@ -140,6 +145,44 @@ require_once __DIR__ . '/includes/header.php';
           </div>
         </div>
       </div>
+    </div>
+  </section>
+  <?php endif; ?>
+
+  <!-- Combo Offers -->
+  <?php if (!empty($combos)): ?>
+  <section class="mb-5">
+    <div class="d-flex justify-content-between align-items-end mb-3">
+      <div>
+        <h2 class="ec-section-title mb-1">Combo Offers</h2>
+        <p class="ec-section-sub mb-0">Admin-approved &amp; AI-discovered meal pairings at special savings.</p>
+      </div>
+      <a href="<?= e(app_url('login.php')) ?>" class="btn btn-outline-espresso btn-sm">Order Combos <i class="bi bi-arrow-right"></i></a>
+    </div>
+    <div class="row g-3">
+      <?php foreach ($combos as $combo): ?>
+        <div class="col-md-6">
+          <div class="ec-combo-card h-100 d-flex flex-column justify-content-between">
+            <div>
+              <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                <h6 class="fw-bold mb-0" style="color:var(--ec-espresso);"><?= e($combo['name']) ?></h6>
+                <?php if ($combo['source'] === 'ai_apriori'): ?>
+                  <span class="badge rounded-pill ec-badge-caramel"><i class="bi bi-stars"></i> AI Discovered</span>
+                <?php endif; ?>
+              </div>
+              <p class="small text-muted mb-2"><?= e($combo['description']) ?></p>
+            </div>
+            <div class="d-flex align-items-center justify-content-between pt-2">
+              <div>
+                <span class="ec-price-old"><?= e(money($combo['original_total'])) ?></span>
+                <span class="ec-price-now me-2"><?= e(money($combo['combo_price'])) ?></span>
+                <span class="badge rounded-pill ec-badge-terracotta">Save <?= e(money($combo['discount_amount'])) ?></span>
+              </div>
+              <button type="button" class="btn btn-canteen btn-sm px-3" onclick="ECCart.addCombo(<?= (int)$combo['id'] ?>)">Add Combo</button>
+            </div>
+          </div>
+        </div>
+      <?php endforeach; ?>
     </div>
   </section>
   <?php endif; ?>

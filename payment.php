@@ -2,15 +2,11 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/services/OrderService.php';
 require_once __DIR__ . '/services/TableService.php';
-if (is_guest()) {
-    unset($_SESSION['auth_role'], $_SESSION['user_type'], $_SESSION['user_name']);
-    flash_set('warning', 'Guest users cannot place orders directly. Please sign in or register to order.');
-    header('Location: ' . app_url('login.php'));
-    exit;
-}
-require_role(['student_staff', 'admin', 'kitchen']);
+ensure_guest_session();
+require_role(['student_staff', 'guest', 'admin', 'kitchen']);
 
-$serviceMode = TableService::getServiceMode();
+$globalMode = TableService::getServiceMode();
+$serviceMode = TableService::getCustomerOrderMode();
 $selectedTable = $serviceMode === 'table_service' ? TableService::getSessionTable() : null;
 if ($serviceMode === 'table_service' && !$selectedTable) {
     flash_set('warning', 'Please select an available table (or scan a table QR code) before paying.');
@@ -72,6 +68,7 @@ require_once __DIR__ . '/includes/header.php';
         <form id="demoPaymentForm">
           <input type="hidden" id="idempotencyKey" value="">
           <input type="hidden" id="selectedTableIdInput" value="<?= (int)($selectedTable['id'] ?? 0) ?>">
+          <input type="hidden" id="orderServiceModeInput" value="<?= e($serviceMode) ?>">
 
           <div class="d-flex flex-column gap-2 mb-3">
             <label class="p-3 rounded-3 border d-flex align-items-center gap-3" style="cursor:pointer; border-color:var(--ec-caramel)!important; background:var(--ec-bg-warm);">
@@ -110,6 +107,14 @@ require_once __DIR__ . '/includes/header.php';
               <i class="bi bi-cash-coin fs-4 text-secondary"></i>
             </label>
           </div>
+
+          <?php if (is_guest()): ?>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Your Name (for Order / Counter Call)</label>
+            <input type="text" id="guestNameInput" class="form-control rounded-3" maxlength="60"
+                   placeholder="Enter your name (optional)" value="<?= current_user_name() !== 'Guest' ? e(current_user_name()) : '' ?>">
+          </div>
+          <?php endif; ?>
 
           <div class="mb-3">
             <label class="form-label small fw-semibold">Kitchen Note (Optional)</label>

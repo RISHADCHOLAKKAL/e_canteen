@@ -41,10 +41,10 @@ require_once __DIR__ . '/includes/header.php';
       ?>
         <div class="col" id="favCard-<?= (int)$item['id'] ?>">
           <div class="ec-food-card">
+            <button type="button" class="ec-heart-btn active" onclick="removeFav(<?= (int)$item['id'] ?>, this)" title="Remove from Favorites">
+              <i class="bi bi-heart-fill"></i>
+            </button>
             <div class="ec-food-arch">
-              <button type="button" class="ec-heart-btn active" onclick="removeFav(<?= (int)$item['id'] ?>, this)" title="Remove from Favorites">
-                <i class="bi bi-heart-fill"></i>
-              </button>
               <a href="<?= e(app_url('food_detail.php?id=' . $item['id'])) ?>" class="d-flex align-items-center justify-content-center w-100 h-100">
                 <img src="<?= e(app_url($item['image_path'])) ?>" alt="<?= e($item['name']) ?>">
               </a>

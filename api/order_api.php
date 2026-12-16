@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../services/OrderService.php';
 
+ensure_guest_session();
 require_role(['student_staff', 'guest', 'admin'], true);
 
 $action = $_GET['action'] ?? '';
@@ -51,9 +52,6 @@ if ($action === 'status') {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_response(['ok' => false, 'error' => 'Method not allowed'], 405);
 }
-if (is_guest()) {
-    json_response(['ok' => false, 'auth_required' => true, 'error' => 'Please sign in or register to place or manage orders.'], 403);
-}
 require_api_csrf();
 $data = read_json_input();
 
@@ -75,8 +73,15 @@ if ($action === 'checkout') {
     $simulateFail = !empty($data['simulate_failure']);
     $notes = trim($data['notes'] ?? '');
     $tableId = (int)($data['table_id'] ?? 0);
+    $reqServiceMode = trim($data['service_mode'] ?? '');
+    if (is_guest() && !empty($data['guest_name'])) {
+        $gName = substr(trim((string)$data['guest_name']), 0, 60);
+        if ($gName !== '') {
+            $_SESSION['user_name'] = $gName;
+        }
+    }
 
-    $res = OrderService::createAndPayOrder($cartItems, $method, $couponCode, $idempotencyKey, $simulateFail, $notes, $tableId);
+    $res = OrderService::createAndPayOrder($cartItems, $method, $couponCode, $idempotencyKey, $simulateFail, $notes, $tableId, $reqServiceMode);
     if ($res['ok']) {
         $_SESSION['cart'] = [];
         unset($_SESSION['cart_coupon']);

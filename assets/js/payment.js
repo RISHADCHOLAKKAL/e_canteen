@@ -24,6 +24,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const notes = document.getElementById('orderNotesInput')?.value || '';
     const idempotencyKey = idempInput?.value || '';
     const tableId = Number(document.getElementById('selectedTableIdInput')?.value || 0);
+    const serviceMode = document.getElementById('orderServiceModeInput')?.value || '';
+    const guestName = document.getElementById('guestNameInput')?.value?.trim() || '';
 
     payBtn.disabled = true;
     if (procModal) procModal.show();
@@ -39,6 +41,8 @@ document.addEventListener('DOMContentLoaded', () => {
         notes: notes,
         idempotency_key: idempotencyKey,
         table_id: tableId,
+        service_mode: serviceMode,
+        guest_name: guestName,
       }
     });
 

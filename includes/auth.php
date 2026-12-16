@@ -9,6 +9,14 @@ function is_logged_in(): bool {
     return !empty($_SESSION['auth_role']);
 }
 
+function ensure_guest_session(): void {
+    if (!is_logged_in()) {
+        $_SESSION['auth_role'] = 'guest';
+        $_SESSION['user_type'] = 'guest';
+        $_SESSION['user_name'] = $_SESSION['user_name'] ?? 'Guest';
+    }
+}
+
 function current_role(): string {
     return $_SESSION['auth_role'] ?? '';
 }

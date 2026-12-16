@@ -63,10 +63,10 @@ $hideFooter = $hideFooter ?? false;
 <div class="toast-container position-fixed top-0 end-0 p-3" id="ecToastContainer" style="z-index: 1090;"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="<?= e(app_url('assets/js/app.js')) ?>"></script>
+<script src="<?= e(app_url('assets/js/app.js')) ?>?v=<?= @filemtime(__DIR__ . '/../assets/js/app.js') ?: '1' ?>"></script>
 <?php if (!empty($extraScripts) && is_array($extraScripts)): ?>
   <?php foreach ($extraScripts as $script): ?>
-    <script src="<?= e(app_url($script)) ?>"></script>
+    <script src="<?= e(app_url($script)) ?>?v=<?= @filemtime(__DIR__ . '/../' . ltrim($script, '/')) ?: '1' ?>"></script>
   <?php endforeach; ?>
 <?php endif; ?>
 </body>

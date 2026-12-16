@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+ensure_guest_session();
 require_role(['student_staff', 'guest', 'admin', 'kitchen']);
 
 $orderId = (int)($_GET['order_id'] ?? 0);

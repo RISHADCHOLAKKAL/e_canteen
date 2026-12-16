@@ -31,13 +31,13 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
       <div class="small fw-bold text-uppercase" style="color:var(--ec-caramel); letter-spacing:0.08em;">Canteen Service Mode</div>
       <h5 class="font-serif fw-bold mb-1" style="color:var(--ec-espresso);">
         Active Mode:
-        <span class="badge rounded-pill ms-1 <?= $serviceMode === 'table_service' ? 'ec-badge-chocolate' : 'ec-badge-sage' ?>">
-          <?= $serviceMode === 'table_service' ? 'MODE A: TABLE SERVICE' : 'MODE B: SELF-SERVICE' ?>
+        <span class="badge rounded-pill ms-1 <?= $serviceMode === 'table_service' ? 'ec-badge-chocolate' : ($serviceMode === 'both' ? 'ec-badge-caramel' : 'ec-badge-sage') ?>">
+          <?= $serviceMode === 'table_service' ? 'MODE A: TABLE SERVICE' : ($serviceMode === 'both' ? 'MODE C: TABLE + SELF-SERVICE' : 'MODE B: SELF-SERVICE') ?>
         </span>
       </h5>
       <small class="text-muted">Switching modes preserves all existing orders with their original service mode and table assignment.</small>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
       <button type="button" class="btn <?= $serviceMode === 'table_service' ? 'btn-espresso' : 'btn-outline-espresso' ?> btn-sm"
               onclick="switchServiceMode('table_service')">
         <i class="bi bi-grid-3x3-gap me-1"></i> Table Service
@@ -45,6 +45,10 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
       <button type="button" class="btn <?= $serviceMode === 'self_service' ? 'btn-espresso' : 'btn-outline-espresso' ?> btn-sm"
               onclick="switchServiceMode('self_service')">
         <i class="bi bi-upc-scan me-1"></i> Self-Service (Token)
+      </button>
+      <button type="button" class="btn <?= $serviceMode === 'both' ? 'btn-espresso' : 'btn-outline-espresso' ?> btn-sm"
+              onclick="switchServiceMode('both')">
+        <i class="bi bi-sliders me-1"></i> Table + Self-Service
       </button>
     </div>
   </div>
@@ -213,7 +217,12 @@ function getModal(id) {
 }
 
 async function switchServiceMode(mode) {
-  const label = mode === 'table_service' ? 'MODE A: TABLE SERVICE' : 'MODE B: SELF-SERVICE';
+  const labels = {
+    table_service: 'MODE A: TABLE SERVICE',
+    self_service: 'MODE B: SELF-SERVICE',
+    both: 'MODE C: TABLE + SELF-SERVICE'
+  };
+  const label = labels[mode] || mode;
   if (!confirm(`Switch Canteen Service Mode to ${label}?\n\nActive orders will keep their original service mode until completion.`)) return;
   const res = await EC.api('api/tables_api.php?action=set_service_mode', { method: 'POST', body: { service_mode: mode } });
   if (res.ok) location.reload();

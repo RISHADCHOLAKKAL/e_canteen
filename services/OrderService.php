@@ -214,7 +214,7 @@ class OrderService {
     /**
      * Create order + process DEMO payment atomically with MySQL transaction & row locks
      */
-    public static function createAndPayOrder(array $cartItems, string $paymentMethod, ?string $couponCode, ?string $idempotencyKey, bool $simulateFailure = false, string $notes = '', int $requestedTableId = 0): array {
+    public static function createAndPayOrder(array $cartItems, string $paymentMethod, ?string $couponCode, ?string $idempotencyKey, bool $simulateFailure = false, string $notes = '', int $requestedTableId = 0, string $requestedServiceMode = ''): array {
         $allowedMethods = ['upi_demo', 'card_demo', 'wallet_demo', 'cash_counter'];
         if (!in_array($paymentMethod, $allowedMethods, true)) {
             $paymentMethod = 'upi_demo';
@@ -225,7 +225,16 @@ class OrderService {
         $guestName = $userId ? null : current_user_name();
         $customerRole = $userId ? (current_user_type() === 'staff' ? 'staff' : 'student') : 'guest';
 
-        $serviceMode = TableService::getServiceMode();
+        $globalMode = TableService::getServiceMode();
+        if ($globalMode === 'both') {
+            if (in_array($requestedServiceMode, ['table_service', 'self_service'], true)) {
+                $serviceMode = $requestedServiceMode;
+            } else {
+                $serviceMode = TableService::getCustomerOrderMode();
+            }
+        } else {
+            $serviceMode = $globalMode;
+        }
         $validatedTable = null;
         $validatedTableId = null;
 

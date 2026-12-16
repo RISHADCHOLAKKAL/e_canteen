@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+ensure_guest_session();
 require_role(['student_staff', 'guest', 'admin', 'kitchen'], true);
 
 $action = $_GET['action'] ?? 'list';
@@ -50,7 +51,7 @@ if ($action === 'list') {
     };
 
     $favIds = [];
-    if ($isStudentStaff && $userId) {
+    if ($userId) {
         $favRows = db_fetch_all("SELECT food_item_id FROM favorites WHERE user_id = ?", [$userId]);
         $favIds = array_map(fn($r) => (int)$r['food_item_id'], $favRows);
     }
@@ -76,8 +77,8 @@ if ($action === 'list') {
 
 if ($action === 'toggle_favorite' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     require_api_csrf();
-    if (!$isStudentStaff || !$userId) {
-        json_response(['ok' => false, 'error' => 'Only Students & Staff can save favorites.'], 403);
+    if (!$userId) {
+        json_response(['ok' => false, 'error' => 'Please sign in to save favorites.'], 403);
     }
     $data = read_json_input();
     $foodId = (int)($data['food_item_id'] ?? 0);

@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>E-Canteen Management System – Data Flow Diagrams (Level 0, 1 & 2)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 20px;
+    }
+    .toolbar {
+      position: sticky;
+      top: 12px;
+      z-index: 100;
+      max-width: 1280px;
+      margin: 0 auto 20px auto;
+      background: #1e293b;
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.18);
+    }
+    .toolbar h1 { font-size: 16px; font-weight: 700; }
+    .toolbar p { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+    .btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .page {
+      width: 1280px;
+      background: #ffffff;
+      margin: 0 auto 24px auto;
+      padding: 20px 26px;
+      border-radius: 8px;
+      box-shadow: 0 4px 20px rgba(15,23,42,0.1);
+      page-break-after: always;
+      break-after: page;
+    }
+    .page:last-child { page-break-after: auto; break-after: auto; }
+    .page-title {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: #0f172a;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    svg.dfd {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    @media print {
+      @page { size: A4 landscape; margin: 6mm; }
+      body { background: #fff; padding: 0; }
+      .toolbar { display: none !important; }
+      .page {
+        width: 100%;
+        margin: 0;
+        padding: 3mm 5mm;
+        box-shadow: none;
+        border-radius: 0;
+      }
+      .page-title { font-size: 14.5px; margin-bottom: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <h1>AI-Powered E-Canteen Management System — Data Flow Diagrams (Level 0, Level 1 &amp; Level 2)</h1>
+      <p>Click <strong>Download / Save as PDF</strong> → choose <em>Save as PDF</em> (Landscape, Background graphics ON).</p>
+    </div>
+    <button class="btn" onclick="window.print()">Download / Save as PDF</button>
+  </div>
+
+  <div id="pages"></div>
+
+<script>
+const ENTITY_STYLES = {
+  student: { fill: '#F5EEFF', stroke: '#7E22CE', sub: '(Student / Staff)' },
+  guest:   { fill: '#E0F2FE', stroke: '#0369A1', sub: '(Visitor)' },
+  kitchen: { fill: '#ECFDF5', stroke: '#15803D', sub: '(Canteen)' },
+  admin:   { fill: '#FEF3C7', stroke: '#92400E', sub: '(Manager)' },
+};
+
+const COLOR_MAP = {
+  def: '#1E293B',
+  student: '#7E22CE',
+  guest: '#0369A1',
+  kitchen: '#15803D',
+  admin: '#92400E',
+  blue: '#1D4ED8',
+};
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, text = null) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== null) n.textContent = text;
+  return n;
+}
+
+function addDefs(svg) {
+  const defs = el('defs');
+  for (const [name, col] of Object.entries(COLOR_MAP)) {
+    const m = el('marker', {
+      id: 'arr-' + name,
+      viewBox: '0 0 10 10',
+      refX: '9',
+      refY: '5',
+      markerWidth: '8.5',
+      markerHeight: '8.5',
+      orient: 'auto-start-reverse'
+    });
+    m.appendChild(el('path', { d: 'M 0 1.2 L 10 5 L 0 8.8 z', fill: col }));
+    defs.appendChild(m);
+  }
+  svg.appendChild(defs);
+}
+
+function drawEntity(svg, x, y, w, h, label, role) {
+  const st = ENTITY_STYLES[role] || ENTITY_STYLES.student;
+  const g = el('g');
+  g.appendChild(el('rect', {
+    x, y, width: w, height: h, rx: 7, ry: 7,
+    fill: st.fill, stroke: st.stroke, 'stroke-width': 2
+  }));
+  g.appendChild(el('text', {
+    x: x + w / 2, y: y + h / 2 - 3,
+    'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 700, fill: '#0f172a'
+  }, label));
+  g.appendChild(el('text', {
+    x: x + w / 2, y: y + h / 2 + 13,
+    'text-anchor': 'middle', 'font-size': 10.5, fill: '#475569'
+  }, st.sub));
+  svg.appendChild(g);
+}
+
+function drawProcess(svg, cx, cy, r, num, lines) {
+  const g = el('g');
+  g.appendChild(el('circle', {
+    cx, cy, r, fill: '#F8FAFC', stroke: '#1E3A8A', 'stroke-width': 2.4
+  }));
+  const divY = cy - r * 0.44;
+  const halfChord = Math.sqrt(Math.max(0, r * r - (cy - divY) * (cy - divY)));
+  g.appendChild(el('line', {
+    x1: cx - halfChord, y1: divY, x2: cx + halfChord, y2: divY,
+    stroke: '#1E3A8A', 'stroke-width': 1.6
+  }));
+  g.appendChild(el('text', {
+    x: cx, y: divY - 7,
+    'text-anchor': 'middle', 'font-size': 13, 'font-weight': 800, fill: '#1E3A8A'
+  }, num));
+
+  const startY = divY + 19 + ((3 - lines.length) * 6);
+  lines.forEach((ln, i) => {
+    g.appendChild(el('text', {
+      x: cx, y: startY + i * 16,
+      'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 700, fill: '#0f172a'
+    }, ln));
+  });
+  svg.appendChild(g);
+}
+
+// Compute exact horizontal x on circle perimeter at given y
+function circleXAtY(cx, cy, r, y, side = 'left') {
+  const dy = Math.min(r - 4, Math.max(-(r - 4), y - cy));
+  const dx = Math.sqrt(r * r - dy * dy);
+  return side === 'left' ? Math.round(cx - dx) : Math.round(cx + dx);
+}
+
+function drawDataStore(svg, x, y, w, h, code, table, desc) {
+  const g = el('g');
+  const codeW = 42;
+  g.appendChild(el('rect', { x, y, width: w, height: h, fill: '#FFFFFF' }));
+  g.appendChild(el('path', {
+    d: `M ${x + w} ${y} L ${x} ${y} L ${x} ${y + h} L ${x + w} ${y + h}`,
+    fill: 'none', stroke: '#1E293B', 'stroke-width': 1.7
+  }));
+  g.appendChild(el('line', {
+    x1: x + codeW, y1: y, x2: x + codeW, y2: y + h,
+    stroke: '#1E293B', 'stroke-width': 1.5
+  }));
+  g.appendChild(el('text', {
+    x: x + codeW / 2, y: y + h / 2 + 4,
+    'text-anchor': 'middle', 'font-size': 12, 'font-weight': 800, fill: '#0f172a'
+  }, code));
+  g.appendChild(el('text', {
+    x: x + codeW + 10, y: y + 17,
+    'font-size': 11.5, 'font-weight': 700, fill: '#0f172a'
+  }, table));
+  g.appendChild(el('text', {
+    x: x + codeW + 10, y: y + 32,
+    'font-size': 10, fill: '#475569'
+  }, desc));
+  svg.appendChild(g);
+}
+
+function drawArrow(svg, pts, label, lx, ly, colorKey = 'def', bidir = false) {
+  const col = COLOR_MAP[colorKey] || COLOR_MAP.def;
+  const d = pts.map((p, i) => (i === 0 ? 'M ' : 'L ') + p[0] + ' ' + p[1]).join(' ');
+  const attrs = {
+    d, fill: 'none', stroke: col, 'stroke-width': 1.5,
+    'marker-end': `url(#arr-${colorKey})`
+  };
+  if (bidir) attrs['marker-start'] = `url(#arr-${colorKey})`;
+  svg.appendChild(el('path', attrs));
+
+  if (label) {
+    const padX = 6;
+    const textW = label.length * 5.7 + padX * 2;
+    svg.appendChild(el('rect', {
+      x: lx - textW / 2, y: ly - 10, width: textW, height: 15, rx: 3, fill: '#FFFFFF'
+    }));
+    svg.appendChild(el('text', {
+      x: lx, y: ly + 1,
+      'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600, fill: '#0f172a'
+    }, label));
+  }
+}
+
+// Helper: clean horizontal / L-shaped arrow between Entity (left) and Process circle (center)
+function entToProc(svg, entX2, entY, procCx, procCy, procR, targetY, label, colorKey) {
+  const px = circleXAtY(procCx, procCy, procR, targetY, 'left');
+  const midX = Math.round((entX2 + px) / 2);
+  if (Math.abs(entY - targetY) < 2) {
+    drawArrow(svg, [[entX2, entY], [px, entY]], label, midX, entY - 4, colorKey);
+  } else {
+    drawArrow(svg, [[entX2, entY], [px - 36, entY], [px - 36, targetY], [px, targetY]], label, Math.round((entX2 + px - 36) / 2), entY - 4, colorKey);
+  }
+}
+function procToEnt(svg, procCx, procCy, procR, srcY, entX2, entY, label, colorKey) {
+  const px = circleXAtY(procCx, procCy, procR, srcY, 'left');
+  if (Math.abs(srcY - entY) < 2) {
+    drawArrow(svg, [[px, srcY], [entX2, entY]], label, Math.round((entX2 + px) / 2), entY - 4, colorKey);
+  } else {
+    drawArrow(svg, [[px, srcY], [px - 22, srcY], [px - 22, entY], [entX2, entY]], label, Math.round((entX2 + px - 22) / 2), entY - 4, colorKey);
+  }
+}
+
+// Helper: clean arrow between Process circle (center) and Data Store (right)
+function procToStore(svg, procCx, procCy, procR, srcY, storeX, storeY, label, bidir = false) {
+  const px = circleXAtY(procCx, procCy, procR, srcY, 'right');
+  const midX = Math.round((px + storeX) / 2);
+  if (Math.abs(srcY - storeY) < 2) {
+    drawArrow(svg, [[px, srcY], [storeX, storeY]], label, midX, srcY - 4, 'def', bidir);
+  } else {
+    const bendX = px + 44;
+    drawArrow(svg, [[px, srcY], [bendX, srcY], [bendX, storeY], [storeX, storeY]], label, Math.round((bendX + storeX) / 2), storeY - 4, 'def', bidir);
+  }
+}
+function storeToProc(svg, storeX, storeY, procCx, procCy, procR, targetY, label) {
+  const px = circleXAtY(procCx, procCy, procR, targetY, 'right');
+  if (Math.abs(storeY - targetY) < 2) {
+    drawArrow(svg, [[storeX, storeY], [px, targetY]], label, Math.round((px + storeX) / 2), storeY - 4, 'def');
+  } else {
+    const bendX = px + 44;
+    drawArrow(svg, [[storeX, storeY], [bendX, storeY], [bendX, targetY], [px, targetY]], label, Math.round((bendX + storeX) / 2), storeY - 4, 'def');
+  }
+}
+
+function makePage(title, height = 780) {
+  const wrap = document.getElementById('pages');
+  const page = document.createElement('div');
+  page.className = 'page';
+  const h = document.createElement('div');
+  h.className = 'page-title';
+  h.textContent = title;
+  page.appendChild(h);
+
+  const svg = el('svg', { class: 'dfd', viewBox: `0 0 1220 ${height}` });
+  addDefs(svg);
+  page.appendChild(svg);
+  wrap.appendChild(page);
+  return svg;
+}
+
+/* ============================================================================
+ * PAGE 1: LEVEL 0 DATA FLOW DIAGRAM (CONTEXT DIAGRAM)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 0 DATA FLOW DIAGRAM (CONTEXT DIAGRAM)', 480);
+  drawProcess(svg, 610, 240, 108, '0.0', ['AI-Powered', 'E-Canteen', 'Management System']);
+
+  drawEntity(svg, 35, 70, 155, 62, 'Student / Staff', 'student');
+  drawEntity(svg, 35, 340, 155, 62, 'Guest', 'guest');
+  drawEntity(svg, 1030, 70, 155, 62, 'Admin', 'admin');
+  drawEntity(svg, 1030, 340, 155, 62, 'Kitchen Staff', 'kitchen');
+
+  // Student <-> System
+  drawArrow(svg, [[190, 88], [520, 185]], 'Login, Menu/QR, Cart, Demo Pay & Reviews', 350, 118, 'student');
+  drawArrow(svg, [[508, 212], [190, 116]], 'Discounted Menu, AI Picks, Token & Receipt', 350, 175, 'student');
+
+  // Guest <-> System
+  drawArrow(svg, [[190, 358], [508, 268]], 'Quick Access, Browse, Order & Demo Pay', 350, 300, 'guest');
+  drawArrow(svg, [[520, 295], [190, 386]], 'Normal Menu, Order Status & Digital Receipt', 350, 356, 'guest');
+
+  // Admin <-> System
+  drawArrow(svg, [[1030, 88], [700, 185]], 'Menu, Tables, Service Mode, Stock & ML Train', 870, 118, 'admin');
+  drawArrow(svg, [[712, 212], [1030, 116]], 'KPIs, PDF/Excel Reports, AI Forecasts & Alerts', 870, 175, 'admin');
+
+  // Kitchen <-> System
+  drawArrow(svg, [[1030, 358], [712, 268]], 'Accept/Reject, Prep Status, Token Verify & Serve', 870, 300, 'kitchen');
+  drawArrow(svg, [[700, 295], [1030, 386]], 'Live Order Queue, Table Info & Low-Stock Alerts', 870, 356, 'kitchen');
+})();
+
+/* ============================================================================
+ * PAGE 2: LEVEL 1 DFD (PART 1: PROCESSES 1.0, 2.0, 3.0)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 1 DATA FLOW DIAGRAM (PROCESSES 1.0 – 3.0)', 790);
+
+  // --- PROCESS 1.0 ---
+  drawEntity(svg, 25, 35, 135, 48, 'Student / Staff', 'student');
+  drawEntity(svg, 25, 96, 135, 44, 'Guest', 'guest');
+  drawEntity(svg, 25, 152, 135, 44, 'Kitchen / Admin', 'admin');
+  drawProcess(svg, 510, 115, 62, '1.0', ['Login, Register', '& RBAC']);
+  drawDataStore(svg, 955, 62, 240, 42, 'D1', 'users', 'Accounts, Roles & College ID');
+  drawDataStore(svg, 955, 128, 240, 42, 'D17', 'system_settings', 'Canteen Config & Service Mode');
+
+  entToProc(svg, 160, 48, 510, 115, 62, 82, 'Credentials / Signup & College ID', 'student');
+  procToEnt(svg, 510, 115, 62, 100, 160, 72, 'Verified Session & Discount Flag', 'student');
+  entToProc(svg, 160, 118, 510, 115, 62, 118, 'Guest Quick Access Session', 'guest');
+  entToProc(svg, 160, 174, 510, 115, 62, 146, 'Staff / Admin Auth & Role Check', 'admin');
+  procToStore(svg, 510, 115, 62, 96, 955, 83, 'Verify Hash & Create User', true);
+  storeToProc(svg, 955, 149, 510, 115, 62, 134, 'Read Active Service Mode');
+
+  // --- PROCESS 2.0 ---
+  drawEntity(svg, 25, 295, 135, 52, 'Student / Staff', 'student');
+  drawEntity(svg, 25, 372, 135, 48, 'Guest', 'guest');
+  drawProcess(svg, 510, 360, 64, '2.0', ['Menu, Table/QR', '& Smart Cart']);
+  drawDataStore(svg, 955, 240, 240, 40, 'D3', 'categories', 'Meals, Snacks, Drinks, Desserts');
+  drawDataStore(svg, 955, 292, 240, 40, 'D4', 'food_items', 'Prices, Stock, Veg & Specials');
+  drawDataStore(svg, 955, 344, 240, 40, 'D2', 'canteen_tables', 'Table No, Capacity, QR & Status');
+  drawDataStore(svg, 955, 396, 240, 40, 'D10', 'coupons', 'Promo Codes & Student Rules');
+  drawDataStore(svg, 955, 448, 240, 40, 'D11', 'combo_offers', 'Active Combo Deals');
+
+  entToProc(svg, 160, 308, 510, 360, 64, 324, 'Search, Filter, Table QR & Cart Qty', 'student');
+  procToEnt(svg, 510, 360, 64, 344, 160, 336, 'Discounted Menu, Combos & Cart', 'student');
+  entToProc(svg, 160, 386, 510, 360, 64, 376, 'Browse Normal Menu & QR Scan', 'guest');
+  procToEnt(svg, 510, 360, 64, 396, 160, 410, 'Normal Menu & Table Status', 'guest');
+
+  storeToProc(svg, 955, 260, 510, 360, 64, 326, 'Category List');
+  storeToProc(svg, 955, 312, 510, 360, 64, 344, 'Item Prices, Stock & Ratings');
+  procToStore(svg, 510, 360, 64, 364, 955, 364, 'Validate QR & Available Tables', true);
+  storeToProc(svg, 955, 416, 510, 360, 64, 384, 'Validate Coupon Code');
+  storeToProc(svg, 955, 468, 510, 360, 64, 402, 'Apply Combo Discounts');
+
+  // Inter-process 1.0 -> 2.0
+  drawArrow(svg, [[510, 177], [510, 296]], 'Verified Role & Session', 510, 236, 'blue');
+
+  // --- PROCESS 3.0 ---
+  drawEntity(svg, 25, 570, 135, 52, 'Student / Staff', 'student');
+  drawEntity(svg, 25, 645, 135, 52, 'Guest', 'guest');
+  drawProcess(svg, 510, 630, 64, '3.0', ['Order & Demo', 'Payment']);
+  drawDataStore(svg, 955, 558, 240, 42, 'D8', 'orders', 'Orders, Mode, Table & Payment');
+  drawDataStore(svg, 955, 616, 240, 42, 'D9', 'order_items', 'Ordered Items & Snapshot Prices');
+  drawDataStore(svg, 955, 674, 240, 42, 'D14', 'notifications', 'Order & Payment Alerts');
+
+  entToProc(svg, 160, 584, 510, 630, 64, 594, 'Checkout, Method (UPI/Card) & Note', 'student');
+  procToEnt(svg, 510, 630, 64, 614, 160, 612, 'Digital Receipt & Order Code', 'student');
+  entToProc(svg, 160, 658, 510, 630, 64, 644, 'Demo Checkout & Payment', 'guest');
+  procToEnt(svg, 510, 630, 64, 664, 160, 686, 'Digital Receipt & Token/Table', 'guest');
+
+  procToStore(svg, 510, 630, 64, 606, 955, 579, 'Create Order & Lock Table Status');
+  procToStore(svg, 510, 630, 64, 637, 955, 637, 'Insert Line Items & Deduct Stock');
+  procToStore(svg, 510, 630, 64, 666, 955, 695, 'Send Confirmation Notification');
+
+  // Inter-process 2.0 -> 3.0 & 3.0 -> 4.0/5.0
+  drawArrow(svg, [[510, 424], [510, 566]], 'Validated Cart, Table & Mode', 510, 495, 'blue');
+  drawArrow(svg, [[510, 694], [510, 772]], 'Confirmed Order -> Kitchen (4.0) & Inventory (5.0)', 510, 735, 'blue');
+})();
+
+/* ============================================================================
+ * PAGE 3: LEVEL 1 DFD (PART 2: PROCESSES 4.0, 5.0, 6.0, 7.0)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 1 DATA FLOW DIAGRAM (PROCESSES 4.0 – 7.0)', 830);
+
+  // --- PROCESS 4.0 ---
+  drawEntity(svg, 25, 45, 135, 52, 'Kitchen Staff', 'kitchen');
+  drawEntity(svg, 25, 114, 135, 44, 'Customer', 'student');
+  drawProcess(svg, 510, 102, 58, '4.0', ['Kitchen Queue', '& Token/Serve']);
+  drawDataStore(svg, 955, 42, 240, 40, 'D8*', 'orders', 'Status, Token & Prep Time');
+  drawDataStore(svg, 955, 94, 240, 40, 'D2*', 'canteen_tables', 'Free Table After Cleaning');
+  drawDataStore(svg, 955, 146, 240, 40, 'D14*', 'notifications', 'Ready / Served Alerts');
+
+  drawArrow(svg, [[510, 10], [510, 44]], 'Confirmed Orders (from 3.0)', 510, 24, 'blue');
+  entToProc(svg, 160, 58, 510, 102, 58, 74, 'Accept/Reject, Ready, Token Verify & Clean', 'kitchen');
+  procToEnt(svg, 510, 102, 58, 94, 160, 86, 'Live Board, Table No & Prep Timer', 'kitchen');
+  procToEnt(svg, 510, 102, 58, 126, 160, 136, 'Live Tracking, Token & Ready Alert', 'student');
+  procToStore(svg, 510, 102, 58, 82, 955, 62, 'Update Lifecycle & Token', true);
+  procToStore(svg, 510, 102, 58, 114, 955, 114, 'Release Table to Available');
+  procToStore(svg, 510, 102, 58, 136, 955, 166, 'Push Ready / Collected Notif');
+
+  // --- PROCESS 5.0 ---
+  drawEntity(svg, 25, 258, 135, 44, 'Admin', 'admin');
+  drawEntity(svg, 25, 318, 135, 44, 'Kitchen Staff', 'kitchen');
+  drawProcess(svg, 510, 310, 58, '5.0', ['Inventory &', 'Wastage']);
+  drawDataStore(svg, 955, 238, 240, 40, 'D5', 'ingredients', 'Raw Stock, Min Alert & Expiry');
+  drawDataStore(svg, 955, 290, 240, 40, 'D6', 'food_ingredients', 'Dish Recipe Mapping');
+  drawDataStore(svg, 955, 342, 240, 40, 'D7', 'inventory_transactions', 'Deductions & Daily Wastage');
+
+  entToProc(svg, 160, 280, 510, 310, 58, 286, 'Stock In/Out, Recipe Map & Wastage', 'admin');
+  procToEnt(svg, 510, 310, 58, 332, 160, 340, 'Low-Stock & Expiry Warnings', 'kitchen');
+  procToStore(svg, 510, 310, 58, 282, 955, 258, 'Update Current Stock', true);
+  storeToProc(svg, 955, 310, 510, 310, 58, 310, 'Read Ingredient Quantities');
+  procToStore(svg, 510, 310, 58, 338, 955, 362, 'Log Deductions & Wastage');
+
+  // --- PROCESS 6.0 ---
+  drawEntity(svg, 25, 464, 135, 44, 'Admin', 'admin');
+  drawEntity(svg, 25, 524, 135, 44, 'Student / Staff', 'student');
+  drawProcess(svg, 510, 516, 58, '6.0', ['AI / ML Engine', '(6 Models)']);
+  drawDataStore(svg, 955, 452, 240, 42, 'D15', 'ml_models', 'Model Status, Version & Metrics');
+  drawDataStore(svg, 955, 514, 240, 42, 'D16', 'ai_insights', 'Forecasts, Combos & Picks');
+
+  drawArrow(svg, [[510, 368], [510, 458]], 'Historical Orders & Wastage Features', 510, 414, 'blue');
+  entToProc(svg, 160, 486, 510, 516, 58, 494, 'Train / Toggle Models & Combo Decision', 'admin');
+  procToEnt(svg, 510, 516, 58, 538, 160, 546, 'Personalized AI Recommendations', 'student');
+  procToStore(svg, 510, 516, 58, 492, 955, 473, 'Save MAE, RMSE, R2 & Accuracy', true);
+  procToStore(svg, 510, 516, 58, 535, 955, 535, 'Demand, Sales & Apriori Rules', true);
+
+  // --- PROCESS 7.0 ---
+  drawEntity(svg, 25, 668, 135, 52, 'Admin', 'admin');
+  drawEntity(svg, 25, 738, 135, 48, 'Customer', 'student');
+  drawProcess(svg, 510, 725, 58, '7.0', ['Admin, Support', '& Reports']);
+  drawDataStore(svg, 955, 646, 240, 40, 'D13', 'complaints', 'Complaints, Feedback & Replies');
+  drawDataStore(svg, 955, 698, 240, 40, 'D12', 'favorites', 'Saved Favorite Dishes');
+  drawDataStore(svg, 955, 750, 240, 40, 'D17*', 'system_settings', 'Service Mode & Canteen Rules');
+
+  drawArrow(svg, [[510, 574], [510, 667]], 'AI Forecasts & Combo Proposals', 510, 620, 'blue');
+  entToProc(svg, 160, 680, 510, 725, 58, 695, 'Menu, Tables, Mode, Users & Export', 'admin');
+  procToEnt(svg, 510, 725, 58, 715, 160, 708, 'KPIs, PDF & Excel Reports', 'admin');
+  entToProc(svg, 160, 750, 510, 725, 58, 742, 'Submit Complaint / Favorite', 'student');
+  procToEnt(svg, 510, 725, 58, 760, 160, 774, 'Admin Resolution & Status', 'student');
+
+  procToStore(svg, 510, 725, 58, 696, 955, 666, 'Manage Tickets & Responses', true);
+  procToStore(svg, 510, 725, 58, 718, 955, 718, 'Toggle Favorites', true);
+  procToStore(svg, 510, 725, 58, 746, 955, 770, 'Update Mode & Settings');
+})();
+
+/* ============================================================================
+ * PAGE 4: LEVEL 2 DFD - PROCESS 1.0 (AUTH & ACCESS CONTROL)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 1.0: AUTH & RBAC)', 660);
+  drawEntity(svg, 30, 80, 145, 52, 'Student / Staff', 'student');
+  drawEntity(svg, 30, 274, 145, 52, 'Guest', 'guest');
+  drawEntity(svg, 30, 455, 145, 52, 'Kitchen / Admin', 'admin');
+
+  drawProcess(svg, 520, 115, 56, '1.1', ['Credential', 'Login']);
+  drawProcess(svg, 520, 300, 56, '1.2', ['Student / Staff', 'Registration']);
+  drawProcess(svg, 520, 480, 56, '1.3', ['Guest Quick', 'Access & RBAC']);
+
+  drawDataStore(svg, 935, 92, 250, 46, 'D1', 'users', 'Email, Password Hash, Role & College ID');
+  drawDataStore(svg, 935, 277, 250, 46, 'D14', 'notifications', 'Welcome & Account Alerts');
+  drawDataStore(svg, 935, 457, 250, 46, 'D17', 'system_settings', 'Active Service Mode');
+
+  entToProc(svg, 175, 92, 520, 115, 56, 92, 'Email, Password & Role Tab', 'student');
+  procToEnt(svg, 520, 115, 56, 116, 175, 118, 'Authenticated Session + Discount', 'student');
+  entToProc(svg, 175, 124, 520, 115, 56, 286, 'Name, College ID, Dept & Password', 'student');
+  entToProc(svg, 175, 298, 520, 480, 56, 468, 'Visitor Name (Guest Tab)', 'guest');
+  procToEnt(svg, 520, 480, 56, 494, 175, 314, 'Guest Session (Browse / Normal Price)', 'guest');
+  entToProc(svg, 175, 478, 520, 115, 56, 144, 'Staff / Admin Credentials', 'admin');
+  procToEnt(svg, 520, 115, 56, 152, 175, 496, 'Role-Verified Dashboard Access', 'admin');
+
+  procToStore(svg, 520, 115, 56, 115, 935, 115, 'Verify Hash, Role & Lockout Check', true);
+  procToStore(svg, 520, 300, 56, 280, 935, 128, 'Insert New Student/Staff Row');
+  procToStore(svg, 520, 300, 56, 300, 935, 300, 'Create Welcome Notification');
+  storeToProc(svg, 935, 480, 520, 480, 56, 480, 'Load Active Canteen Mode');
+  drawArrow(svg, [[520, 244], [520, 171]], 'Auto-Login After Signup', 520, 208, 'blue');
+})();
+
+/* ============================================================================
+ * PAGE 5: LEVEL 2 DFD - PROCESS 2.0 (MENU, TABLE QR & SMART CART)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 2.0: MENU, TABLE QR & CART)', 690);
+  drawEntity(svg, 30, 100, 145, 54, 'Student / Staff', 'student');
+  drawEntity(svg, 30, 300, 145, 52, 'Guest', 'guest');
+
+  drawProcess(svg, 520, 130, 56, '2.1', ['Menu Search', '& Filtering']);
+  drawProcess(svg, 520, 325, 56, '2.2', ['Table Selection', '& QR Binding']);
+  drawProcess(svg, 520, 525, 56, '2.3', ['Smart Cart &', 'Coupon Calc']);
+
+  drawDataStore(svg, 935, 65, 250, 44, 'D3', 'categories', 'Category Tabs & Display Order');
+  drawDataStore(svg, 935, 132, 250, 44, 'D4', 'food_items', 'Normal/Student Price & Stock');
+  drawDataStore(svg, 935, 303, 250, 44, 'D2', 'canteen_tables', 'QR Token, Capacity & Status');
+  drawDataStore(svg, 935, 472, 250, 44, 'D10', 'coupons', 'Min Order & Student-Only Rules');
+  drawDataStore(svg, 935, 542, 250, 44, 'D11', 'combo_offers', 'Approved Combo Discounts');
+
+  entToProc(svg, 175, 114, 520, 130, 56, 114, 'Search Query, Veg & Category Filter', 'student');
+  procToEnt(svg, 520, 130, 56, 136, 175, 140, 'Filtered Dishes & Student Prices', 'student');
+  entToProc(svg, 175, 314, 520, 130, 56, 156, 'Browse Menu (Normal Price)', 'guest');
+  entToProc(svg, 175, 146, 520, 325, 56, 312, 'Scan Table QR / Select Table', 'student');
+  entToProc(svg, 175, 336, 520, 525, 56, 514, 'Add Items & Choose Service Mode', 'guest');
+  procToEnt(svg, 520, 525, 56, 538, 175, 346, 'Live Cart Total & Prep Estimate', 'guest');
+
+  storeToProc(svg, 935, 87, 520, 130, 56, 108, 'Fetch Categories');
+  storeToProc(svg, 935, 154, 520, 130, 56, 144, 'Read Prices, Stock & Specials');
+  procToStore(svg, 520, 325, 56, 325, 935, 325, 'Server-Side QR & Availability Check', true);
+  storeToProc(svg, 935, 494, 520, 525, 56, 506, 'Validate Coupon Eligibility');
+  storeToProc(svg, 935, 564, 520, 525, 56, 544, 'Calculate Combo Savings');
+
+  drawArrow(svg, [[520, 186], [520, 269]], 'Active Mode & Dishes', 520, 228, 'blue');
+  drawArrow(svg, [[520, 381], [520, 469]], 'Validated Table / Self-Service Flag', 520, 425, 'blue');
+})();
+
+/* ============================================================================
+ * PAGE 6: LEVEL 2 DFD - PROCESS 3.0 & 4.0 (ORDER, PAYMENT, KITCHEN & SERVING)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 2 DFD (PROCESS 3.0 & 4.0: ORDER, PAYMENT & KITCHEN)', 750);
+  drawEntity(svg, 30, 92, 145, 52, 'Customer', 'student');
+  drawEntity(svg, 30, 445, 145, 52, 'Kitchen Staff', 'kitchen');
+
+  drawProcess(svg, 520, 115, 54, '3.1', ['Lock Stock &', 'Demo Payment']);
+  drawProcess(svg, 520, 275, 54, '3.2', ['Auto-Deduct', 'Ingredients']);
+  drawProcess(svg, 520, 450, 54, '4.1', ['Accept / Reject', '& Prep Timer']);
+  drawProcess(svg, 520, 625, 54, '4.2', ['Ready, Token', '& Table Serve']);
+
+  drawDataStore(svg, 935, 62, 250, 44, 'D8', 'orders', 'Order, Mode, Table & Txn Ref');
+  drawDataStore(svg, 935, 128, 250, 44, 'D9', 'order_items', 'Ordered Items & Food Stock');
+  drawDataStore(svg, 935, 248, 250, 44, 'D5', 'ingredients', 'Deduct Raw Ingredient Stock');
+  drawDataStore(svg, 935, 314, 250, 44, 'D7', 'inventory_transactions', 'Order Deduction Ledger');
+  drawDataStore(svg, 935, 468, 250, 44, 'D2', 'canteen_tables', 'Occupy / Free Table Status');
+  drawDataStore(svg, 935, 588, 250, 44, 'D14', 'notifications', 'Ready, Served & Low-Stock');
+
+  entToProc(svg, 175, 104, 520, 115, 54, 102, 'Payment Method & Idempotency Key', 'student');
+  procToEnt(svg, 520, 115, 54, 128, 175, 132, 'Demo Receipt & Order Code', 'student');
+  entToProc(svg, 175, 458, 520, 450, 54, 444, 'Accept / Reject with Reason', 'kitchen');
+  procToEnt(svg, 520, 450, 54, 468, 175, 482, 'Live Queue, Table No & Prep Timer', 'kitchen');
+  entToProc(svg, 175, 490, 520, 625, 54, 625, 'Mark Ready, Verify Token / Serve', 'kitchen');
+
+  procToStore(svg, 520, 115, 54, 96, 935, 84, 'Save Order + Txn (MySQL TX)');
+  procToStore(svg, 520, 115, 54, 132, 935, 150, 'Save Items & Reduce Stock');
+  procToStore(svg, 520, 275, 54, 270, 935, 270, 'Subtract Recipe Qty (No Negative)');
+  procToStore(svg, 520, 275, 54, 298, 935, 336, 'Insert Deduction Transaction');
+  procToStore(svg, 520, 450, 54, 455, 935, 490, 'Set Table Occupied / Free');
+  procToStore(svg, 520, 625, 54, 620, 935, 610, 'Gen Token T-XX & Send Alert');
+
+  drawArrow(svg, [[520, 169], [520, 221]], 'Paid Order Items', 520, 195, 'blue');
+  drawArrow(svg, [[520, 329], [520, 396]], 'Confirmed Order Queue', 520, 362, 'blue');
+  drawArrow(svg, [[520, 504], [520, 571]], 'Preparing -> Ready Flow', 520, 538, 'blue');
+})();
+
+/* ============================================================================
+ * PAGE 7: LEVEL 2 DFD - PROCESS 6.0 (AI / ML ENGINE - 6 MODELS)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 6.0: AI / ML ENGINE)', 750);
+  drawEntity(svg, 30, 95, 145, 52, 'Admin / Cron', 'admin');
+  drawEntity(svg, 30, 275, 145, 52, 'Student / Staff', 'student');
+  drawEntity(svg, 30, 600, 145, 52, 'Kitchen Staff', 'kitchen');
+
+  drawProcess(svg, 520, 110, 52, '6.1', ['Demand & Sales', 'Forecast (Ridge)']);
+  drawProcess(svg, 520, 285, 52, '6.2', ['Recommender', '(Hybrid CF)']);
+  drawProcess(svg, 520, 455, 52, '6.3', ['Market Basket', '(Apriori Rules)']);
+  drawProcess(svg, 520, 625, 52, '6.4', ['Wastage & Prep', 'Time (OLS)']);
+
+  drawDataStore(svg, 935, 80, 250, 44, 'D8', 'orders', '3-Year Sales, Dates & Prep Times');
+  drawDataStore(svg, 935, 175, 250, 44, 'D9', 'order_items', 'Item Quantities & Baskets');
+  drawDataStore(svg, 935, 305, 250, 44, 'D7', 'inventory_transactions', 'Daily Wastage History');
+  drawDataStore(svg, 935, 435, 250, 44, 'D15', 'ml_models', 'MAE, RMSE, R2, Precision & Status');
+  drawDataStore(svg, 935, 585, 250, 44, 'D16', 'ai_insights', 'Forecasts, Combos & Picks');
+
+  entToProc(svg, 175, 108, 520, 110, 52, 100, 'Train / Retrain Command', 'admin');
+  procToEnt(svg, 520, 110, 52, 126, 175, 134, 'Forecasts, Metrics & Combo Queue', 'admin');
+  procToEnt(svg, 520, 285, 52, 285, 175, 301, 'Top Personalized AI Picks', 'student');
+  procToEnt(svg, 520, 625, 52, 625, 175, 626, 'Realistic Prep Time & Prep Qty', 'kitchen');
+
+  storeToProc(svg, 935, 102, 520, 110, 52, 102, 'Read Historical Revenue & Orders');
+  storeToProc(svg, 935, 197, 520, 285, 52, 275, 'Read Co-Orders & Favorites');
+  storeToProc(svg, 935, 208, 520, 455, 52, 440, 'Mine Frequent Item Pairs');
+  storeToProc(svg, 935, 327, 520, 625, 52, 608, 'Read Unsold & Prep Features');
+  procToStore(svg, 520, 455, 52, 462, 935, 457, 'Save 80/20 Eval Metrics');
+  procToStore(svg, 520, 625, 52, 632, 935, 607, 'Persist Forecasts & Combos');
+})();
+
+/* ============================================================================
+ * PAGE 8: LEVEL 2 DFD - PROCESS 7.0 (ADMIN, TABLES, SERVICE MODE & REPORTS)
+ * ========================================================================== */
+(function() {
+  const svg = makePage('ECANTEEN – LEVEL 2 DATA FLOW DIAGRAM (PROCESS 7.0: ADMIN & REPORTS)', 740);
+  drawEntity(svg, 30, 125, 145, 54, 'Admin', 'admin');
+  drawEntity(svg, 30, 455, 145, 54, 'Customer', 'student');
+
+  drawProcess(svg, 520, 108, 52, '7.1', ['Menu, Weekly', '& Offers']);
+  drawProcess(svg, 520, 280, 52, '7.2', ['Tables &', 'Service Mode']);
+  drawProcess(svg, 520, 465, 52, '7.3', ['Support &', 'User Mgmt']);
+  drawProcess(svg, 520, 635, 52, '7.4', ['Analytics &', 'PDF/Excel']);
+
+  drawDataStore(svg, 935, 75, 250, 44, 'D4', 'food_items', 'Menu, Specials & Combos');
+  drawDataStore(svg, 935, 232, 250, 44, 'D2', 'canteen_tables', 'Tables, Capacity & QR Codes');
+  drawDataStore(svg, 935, 302, 250, 44, 'D17', 'system_settings', 'Table / Self / Both Mode');
+  drawDataStore(svg, 935, 443, 250, 44, 'D13', 'complaints', 'Complaints, Feedback & Replies');
+  drawDataStore(svg, 935, 613, 250, 44, 'D8', 'orders', 'Sales, Wastage & Audit Queries');
+
+  entToProc(svg, 175, 136, 520, 108, 52, 108, 'Save Dish, Weekly Menu & Coupons', 'admin');
+  entToProc(svg, 175, 152, 520, 280, 52, 280, 'Add/Edit Table & Switch Mode', 'admin');
+  entToProc(svg, 175, 166, 520, 635, 52, 622, 'Date Range & Report Filter', 'admin');
+  procToEnt(svg, 520, 635, 52, 650, 175, 174, 'Charts, Binary PDF & Excel CSV', 'admin');
+  entToProc(svg, 175, 468, 520, 465, 52, 456, 'Submit Complaint / Feedback', 'student');
+  procToEnt(svg, 520, 465, 52, 480, 175, 496, 'Admin Resolution Reply', 'student');
+
+  procToStore(svg, 520, 108, 52, 102, 935, 97, 'Update Menu & Offers');
+  procToStore(svg, 520, 280, 52, 266, 935, 254, 'Manage Tables & QR');
+  procToStore(svg, 520, 280, 52, 294, 935, 324, 'Save Active Service Mode');
+  procToStore(svg, 520, 465, 52, 465, 935, 465, 'Store & Resolve Complaints', true);
+  storeToProc(svg, 935, 635, 520, 635, 52, 635, 'Aggregate Sales & Wastage');
+})();
+</script>
+</body>
+</html>

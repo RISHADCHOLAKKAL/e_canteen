@@ -28,10 +28,10 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
     <div>
       <h5 class="font-serif fw-bold mb-1" style="color:var(--ec-espresso);">Canteen Service Mode</h5>
       <p class="small text-muted mb-0">
-        Choose how customers receive food: <strong>Table Service</strong> (table selection / QR scan, marked Served) or <strong>Self-Service</strong> (counter token, marked Collected). Existing orders retain their original mode.
+        Choose how customers receive food: <strong>Table Service</strong> (table selection / QR scan, marked Served), <strong>Self-Service</strong> (counter token, marked Collected), or <strong>Table + Self-Service</strong> (customer chooses either option at checkout). Existing orders retain their original mode.
       </p>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
       <button type="button" class="btn <?= $serviceMode === 'table_service' ? 'btn-espresso' : 'btn-outline-espresso' ?>"
               onclick="changeServiceMode('table_service')">
         <i class="bi bi-grid-3x3-gap me-1"></i> Table Service
@@ -39,6 +39,10 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
       <button type="button" class="btn <?= $serviceMode === 'self_service' ? 'btn-espresso' : 'btn-outline-espresso' ?>"
               onclick="changeServiceMode('self_service')">
         <i class="bi bi-upc-scan me-1"></i> Self-Service
+      </button>
+      <button type="button" class="btn <?= $serviceMode === 'both' ? 'btn-espresso' : 'btn-outline-espresso' ?>"
+              onclick="changeServiceMode('both')">
+        <i class="bi bi-sliders me-1"></i> Table + Self-Service
       </button>
     </div>
   </div>
@@ -99,7 +103,12 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
 
 <script>
 async function changeServiceMode(mode) {
-  const lbl = mode === 'table_service' ? 'Table Service (Table Selection / QR)' : 'Self-Service (Counter Token)';
+  const labels = {
+    table_service: 'Table Service (Table Selection / QR)',
+    self_service: 'Self-Service (Counter Token)',
+    both: 'Table Service + Self-Service (Customer Choice)'
+  };
+  const lbl = labels[mode] || mode;
   if (!confirm(`Change Canteen Service Mode to ${lbl}?\n\nExisting active orders will retain their original mode until completed.`)) return;
   const res = await EC.api('api/tables_api.php?action=set_service_mode', { method: 'POST', body: { service_mode: mode } });
   if (res.ok) location.reload();

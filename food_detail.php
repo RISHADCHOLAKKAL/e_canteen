@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+ensure_guest_session();
 require_role(['student_staff', 'guest', 'admin', 'kitchen']);
 
 $foodId = (int)($_GET['id'] ?? 0);
@@ -48,6 +49,8 @@ $reviews = db_fetch_all(
 );
 $isStudentStaff = is_student_or_staff();
 $soldOut = ((int)$food['is_available'] !== 1 || (int)$food['stock_qty'] <= 0);
+$uidDetail = current_user_id();
+$isFav = $uidDetail ? (bool)db_fetch_one("SELECT id FROM favorites WHERE user_id = ? AND food_item_id = ?", [$uidDetail, $foodId]) : false;
 
 $pageTitle = $food['name'];
 $activeNav = 'menu';
@@ -61,9 +64,20 @@ require_once __DIR__ . '/includes/header.php';
 
   <div class="ec-panel mb-4">
     <div class="row g-4 align-items-center">
-      <div class="col-md-5 text-center">
+      <div class="col-md-5 text-center position-relative">
+        <?php if ($uidDetail): ?>
+          <button type="button" class="ec-heart-btn <?= $isFav ? 'active' : '' ?>" style="top:12px;right:20px;"
+                  onclick="ECCart.toggleFavorite(<?= $foodId ?>, this)" title="Favorite">
+            <i class="bi <?= $isFav ? 'bi-heart-fill' : 'bi-heart' ?>"></i>
+          </button>
+        <?php else: ?>
+          <button type="button" class="ec-heart-btn" style="top:12px;right:20px;"
+                  onclick="EC.toast('Sign in to save favorites!', 'info')" title="Sign in to Favorite">
+            <i class="bi bi-heart"></i>
+          </button>
+        <?php endif; ?>
         <div class="ec-food-arch" style="height:260px;">
-          <img id="mainFoodImg" src="<?= e(app_url($food['image_path'])) ?>" alt="<?= e($food['name']) ?>" style="max-height:220px;">
+          <img id="mainFoodImg" src="<?= e(app_url($food['image_path'])) ?>" alt="<?= e($food['name']) ?>">
         </div>
       </div>
 
@@ -117,10 +131,6 @@ require_once __DIR__ . '/includes/header.php';
         <div class="d-flex align-items-center gap-3 pt-2 flex-wrap">
           <?php if ($soldOut): ?>
             <span class="badge bg-secondary px-4 py-2 rounded-pill fs-6">Sold Out</span>
-          <?php elseif (is_guest()): ?>
-            <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-espresso">Sign In to Order</a>
-            <a href="<?= e(app_url('logout.php?next=register')) ?>" class="btn btn-canteen">Register</a>
-            <small class="text-muted">Guests can browse dishes — please sign in or register to place an order.</small>
           <?php else: ?>
             <div class="ec-qty-stepper">
               <button type="button" class="ec-qty-btn" onclick="ECCart.update(<?= $foodId ?>, -1)">-</button>

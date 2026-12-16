@@ -1,18 +1,16 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/services/TableService.php';
-if (is_guest()) {
-    unset($_SESSION['auth_role'], $_SESSION['user_type'], $_SESSION['user_name']);
-    flash_set('warning', 'Guest users cannot place orders directly. Please sign in or register to order.');
-    header('Location: ' . app_url('login.php'));
-    exit;
-}
-require_role(['student_staff', 'admin', 'kitchen']);
+ensure_guest_session();
+require_role(['student_staff', 'guest', 'admin', 'kitchen']);
 
 $serviceMode = TableService::getServiceMode();
-$isTableService = ($serviceMode === 'table_service');
+$isBothMode = ($serviceMode === 'both');
+$customerOrderMode = TableService::getCustomerOrderMode();
+$isTableService = ($customerOrderMode === 'table_service');
+$allowsTables = TableService::allowsTableSelection();
 $selectedTable = $isTableService ? TableService::getSessionTable() : null;
-$selectableTables = $isTableService ? TableService::getCustomerSelectableTables() : [];
+$selectableTables = $allowsTables ? TableService::getCustomerSelectableTables() : [];
 
 $coupons = db_fetch_all(
     "SELECT code, title, discount_type, discount_value, min_order_amount, student_only
@@ -75,7 +73,36 @@ require_once __DIR__ . '/includes/header.php';
           <strong id="sumPrepTime">0 min</strong>
         </div>
 
-        <?php if ($isTableService): ?>
+        <?php if ($isBothMode): ?>
+          <div class="p-3 rounded-3 mb-3 border" style="background:#FBF3EB; border-color:var(--ec-border)!important;">
+            <label class="form-label small fw-bold mb-2" style="color:var(--ec-espresso);">
+              <i class="bi bi-sliders me-1"></i> Choose Service Option
+            </label>
+            <div class="d-flex gap-2 mb-2">
+              <button type="button" class="btn btn-sm flex-fill <?= !$isTableService ? 'btn-espresso' : 'btn-outline-espresso' ?>" onclick="setCartOrderMode('self_service')">
+                <i class="bi bi-upc-scan me-1"></i> Self-Service
+              </button>
+              <button type="button" class="btn btn-sm flex-fill <?= $isTableService ? 'btn-espresso' : 'btn-outline-espresso' ?>" onclick="setCartOrderMode('table_service')">
+                <i class="bi bi-grid-3x3-gap me-1"></i> Table Service
+              </button>
+            </div>
+            <?php if ($isTableService): ?>
+              <select id="cartTableSelect" class="form-select form-select-sm rounded-3 mt-2" onchange="selectCartTable(this.value)">
+                <option value="0">-- Choose an available table --</option>
+                <?php foreach ($selectableTables as $tbl):
+                  $isMine = $selectedTable && (int)$selectedTable['id'] === (int)$tbl['id'];
+                  $isOcc = ($tbl['status'] === 'occupied' && !$isMine);
+                ?>
+                  <option value="<?= (int)$tbl['id'] ?>" <?= $isMine ? 'selected' : '' ?> <?= $isOcc ? 'disabled' : '' ?>>
+                    <?= e($tbl['table_number']) ?> (<?= (int)$tbl['capacity'] ?> seats)<?= $isOcc ? ' - Occupied' : '' ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            <?php else: ?>
+              <div class="small text-success fw-semibold mt-1"><i class="bi bi-upc-scan me-1"></i> Digital counter token generated when ready</div>
+            <?php endif; ?>
+          </div>
+        <?php elseif ($isTableService): ?>
           <div class="p-3 rounded-3 mb-3 border" style="background:#FBF3EB; border-color:var(--ec-border)!important;">
             <label class="form-label small fw-bold mb-1" style="color:var(--ec-espresso);">
               <i class="bi bi-grid-3x3-gap me-1"></i> Table Service · Select Table *
@@ -189,6 +216,12 @@ async function selectCartTable(tid) {
   const res = await EC.api('api/tables_api.php?action=select_table', { method: 'POST', body: { table_id: Number(tid) } });
   if (!res.ok) EC.toast(res.error || 'Could not select table', 'error');
   else if (!res.cleared) EC.toast('Table ' + res.table.table_number + ' selected!', 'success');
+}
+
+async function setCartOrderMode(mode) {
+  const res = await EC.api('api/tables_api.php?action=set_customer_mode', { method: 'POST', body: { service_mode: mode } });
+  if (res.ok) location.reload();
+  else EC.toast(res.error || 'Could not switch service option', 'error');
 }
 
 function applyCouponFromInput() {
