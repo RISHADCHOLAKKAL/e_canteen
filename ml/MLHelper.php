@@ -141,43 +141,69 @@ class MLHelper {
     }
 
     public static function markInsufficient(int $modelId, int $recordsCount, int $minRequired, string $triggerType = 'manual', ?int $trainedBy = null, int $durationMs = 0): array {
-        $model = db_fetch_one("SELECT version FROM ml_models WHERE id = ?", [$modelId]);
+        $model = db_fetch_one("SELECT version, training_history_json FROM ml_models WHERE id = ?", [$modelId]);
         $ver = $model['version'] ?? '1.0.0';
         $note = "Insufficient training data: found $recordsCount records, minimum $minRequired required.";
 
+        $hist = self::prependHistory($model['training_history_json'] ?? null, [
+            'version' => $ver,
+            'records_used' => $recordsCount,
+            'train_rows' => 0,
+            'test_rows' => 0,
+            'trigger_type' => $triggerType,
+            'status' => 'insufficient_data',
+            'duration_ms' => $durationMs,
+            'notes' => $note,
+            'trained_by' => $trainedBy,
+            'trained_at' => date('Y-m-d H:i:s'),
+        ]);
+
         db_execute(
-            "UPDATE ml_models SET status = 'insufficient_data', current_records_count = ?, params_json = NULL WHERE id = ?",
-            [$recordsCount, $modelId]
-        );
-        db_execute(
-            "INSERT INTO ml_training_history (model_id, version, records_used, train_rows, test_rows, trigger_type, status, duration_ms, notes, trained_by)
-             VALUES (?, ?, ?, 0, 0, ?, 'insufficient_data', ?, ?, ?)",
-            [$modelId, $ver, $recordsCount, $triggerType, $durationMs, $note, $trainedBy]
+            "UPDATE ml_models SET status = 'insufficient_data', current_records_count = ?, records_used = ?, train_rows = 0, test_rows = 0, duration_ms = ?, params_json = NULL, training_history_json = ? WHERE id = ?",
+            [$recordsCount, $recordsCount, $durationMs, $hist, $modelId]
         );
         return ['ok' => false, 'insufficient_data' => true, 'message' => $note, 'records' => $recordsCount, 'min_required' => $minRequired];
     }
 
     public static function recordTrained(int $modelId, int $recordsUsed, int $trainRows, int $testRows, array $params, array $metrics, string $triggerType = 'manual', ?int $trainedBy = null, int $durationMs = 0, string $notes = ''): array {
-        $model = db_fetch_one("SELECT version FROM ml_models WHERE id = ?", [$modelId]);
+        $model = db_fetch_one("SELECT version, training_history_json FROM ml_models WHERE id = ?", [$modelId]);
         $parts = explode('.', $model['version'] ?? '1.0.0');
         $parts[2] = ((int)($parts[2] ?? 0)) + 1;
         $newVer = implode('.', $parts);
 
-        db_execute(
-            "UPDATE ml_models SET status = 'ready', version = ?, current_records_count = ?, last_trained_at = NOW(), params_json = ? WHERE id = ?",
-            [$newVer, $recordsUsed, json_encode($params), $modelId]
-        );
+        $finalNotes = $notes ?: 'Evaluated on held-out historical split';
+        $hist = self::prependHistory($model['training_history_json'] ?? null, [
+            'version' => $newVer,
+            'records_used' => $recordsUsed,
+            'train_rows' => $trainRows,
+            'test_rows' => $testRows,
+            'trigger_type' => $triggerType,
+            'status' => 'success',
+            'duration_ms' => $durationMs,
+            'mae' => $metrics['mae'] ?? null,
+            'rmse' => $metrics['rmse'] ?? null,
+            'r2_score' => $metrics['r2'] ?? null,
+            'precision_score' => $metrics['precision_score'] ?? null,
+            'recall_score' => $metrics['recall_score'] ?? null,
+            'f1_score' => $metrics['f1_score'] ?? null,
+            'accuracy_pct' => $metrics['accuracy_pct'] ?? null,
+            'notes' => $finalNotes,
+            'trained_by' => $trainedBy,
+            'trained_at' => date('Y-m-d H:i:s'),
+        ]);
 
         db_execute(
-            "INSERT INTO ml_training_history (model_id, version, records_used, train_rows, test_rows, trigger_type, status, duration_ms, mae, rmse, r2_score, precision_score, recall_score, f1_score, accuracy_pct, notes, trained_by)
-             VALUES (?, ?, ?, ?, ?, ?, 'success', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "UPDATE ml_models
+             SET status = 'ready', version = ?, current_records_count = ?, records_used = ?, train_rows = ?, test_rows = ?, duration_ms = ?,
+                 mae = ?, rmse = ?, r2_score = ?, precision_score = ?, recall_score = ?, f1_score = ?, accuracy_pct = ?,
+                 last_trained_at = NOW(), params_json = ?, training_history_json = ?
+             WHERE id = ?",
             [
-                $modelId,
                 $newVer,
+                $recordsUsed,
                 $recordsUsed,
                 $trainRows,
                 $testRows,
-                $triggerType,
                 $durationMs,
                 $metrics['mae'] ?? null,
                 $metrics['rmse'] ?? null,
@@ -186,12 +212,20 @@ class MLHelper {
                 $metrics['recall_score'] ?? null,
                 $metrics['f1_score'] ?? null,
                 $metrics['accuracy_pct'] ?? null,
-                $notes ?: 'Evaluated on held-out historical split',
-                $trainedBy,
+                json_encode($params),
+                $hist,
+                $modelId,
             ]
         );
 
         return ['ok' => true, 'version' => $newVer, 'metrics' => $metrics, 'records_used' => $recordsUsed];
+    }
+
+    private static function prependHistory(?string $existingJson, array $entry): string {
+        $arr = $existingJson ? json_decode($existingJson, true) : [];
+        if (!is_array($arr)) $arr = [];
+        array_unshift($arr, $entry);
+        return json_encode(array_slice($arr, 0, 25));
     }
 
     public static function backfillPredictionActuals(): int {

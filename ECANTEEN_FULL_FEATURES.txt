@@ -2,7 +2,7 @@
        AI-POWERED E-CANTEEN MANAGEMENT SYSTEM - COMPLETE FEATURE SPECIFICATION
 ================================================================================
 Project Directory : c:\xampp\htdocs\ecanteen
-Technology Stack  : Core PHP 8+, MySQL / MariaDB (30-Table 5NF Schema),
+Technology Stack  : Core PHP 8+, MySQL / MariaDB (Consolidated 17-Table Schema),
                     HTML5, CSS3, Bootstrap 5, JavaScript (Fetch API / AJAX),
                     Chart.js, Bootstrap Icons, Pure-PHP Machine Learning
 UI Design Theme   : Warm Cream (#FFF9F3 / #FFF1E6), Soft Peach (#F9E4D5 / #EFCBB4),
@@ -251,17 +251,25 @@ data" when below minimum), and support manual or cron retraining.
     enabled ML models.
 
 ================================================================================
-6. COMPLETE 30-TABLE 5NF DATABASE SCHEMA LIST (ecanteen)
+6. CONSOLIDATED 17-TABLE DATABASE SCHEMA LIST (ecanteen)
 ================================================================================
- 1. roles                  11. canteen_tables        21. favorites
- 2. users                  12. service_settings      22. complaints
- 3. categories             13. orders                23. notifications
- 4. food_items             14. order_items           24. ml_models
- 5. ingredients            15. order_status_history  25. ml_training_history
- 6. food_ingredients       16. payments              26. demand_forecasts
- 7. inventory_transactions 17. reviews               27. sales_forecasts
- 8. wastage_records        18. coupons               28. ai_recommendations
- 9. weekly_menu            19. combo_offers          29. market_basket_rules
-10. system_settings        20. combo_items           30. audit_logs
+ 1. users                  (users + roles)
+ 2. categories             (menu categories)
+ 3. food_items             (menu items, pricing, stock, specials, ratings)
+ 4. ingredients            (raw ingredients, stock & expiry)
+ 5. food_ingredients       (recipe ingredient mapping)
+ 6. inventory_transactions (stock ledger + daily food wastage records)
+ 7. canteen_tables         (dining tables & QR codes)
+ 8. orders                 (orders + demo payments/refunds + status history)
+ 9. order_items            (order line items)
+10. coupons                (discount coupons)
+11. combo_offers           (combo deals + items_json)
+12. favorites              (student/staff favorite dishes)
+13. complaints             (complaints + feedback + dish reviews)
+14. notifications          (notifications + audit logs)
+15. system_settings        (system settings + service_mode + weekly_menu)
+16. ml_models              (ML model registry + training history & metrics)
+17. ai_insights            (demand forecasts, sales forecasts, recommendations,
+                            market basket rules)
 ================================================================================
 

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 
-if (is_logged_in()) {
+if (is_logged_in() && !is_guest()) {
     $dest = match (current_role()) {
         'admin'   => 'admin/index.php',
         'kitchen' => 'kitchen/index.php',
@@ -119,7 +119,7 @@ require_once __DIR__ . '/includes/header.php';
           </div>
           <button type="submit" class="btn btn-espresso w-100 rounded-3 py-2 fw-bold mb-3">CONTINUE AS GUEST</button>
           <div class="p-3 rounded-3 small" style="background:var(--ec-amber-soft); border:1px solid #FFCC80; color:#5D4037;">
-            Guest: normal prices only. No discount, favorites, order history or AI picks.
+            Guest mode is browse-only. Please sign in or register to add items and place orders.
           </div>
         </div>
       </form>

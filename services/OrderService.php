@@ -97,8 +97,8 @@ class OrderService {
         $remainingQty = $qtyMap;
         $appliedCombos = [];
         foreach ($activeCombos as $combo) {
-            $cItems = db_fetch_all("SELECT food_item_id, quantity FROM combo_items WHERE combo_id = ?", [$combo['id']]);
-            if (empty($cItems)) continue;
+            $cItems = json_decode($combo['items_json'] ?? '[]', true);
+            if (!is_array($cItems) || empty($cItems)) continue;
             $times = PHP_INT_MAX;
             foreach ($cItems as $ci) {
                 $need = (int)$ci['quantity'];
@@ -187,7 +187,7 @@ class OrderService {
     public static function estimatePrepTime(int $itemCount, int $totalQty, float $avgComplexity, int $baseMaxPrep = 5): int {
         $queueRow = db_fetch_one("SELECT COUNT(*) AS q FROM orders WHERE order_status IN ('confirmed','accepted','preparing')");
         $queueDepth = (int)($queueRow['q'] ?? 0);
-        $staffRow = db_fetch_one("SELECT COUNT(*) AS s FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='kitchen' AND u.is_active=1");
+        $staffRow = db_fetch_one("SELECT COUNT(*) AS s FROM users WHERE role_slug='kitchen' AND is_active=1");
         $staffCount = max(1, (int)($staffRow['s'] ?? 4));
 
         $mlModel = db_fetch_one("SELECT status, is_enabled, params_json FROM ml_models WHERE model_key = 'prep_time_prediction'");
@@ -235,10 +235,6 @@ class OrderService {
             if (!$validatedTable) {
                 return ['ok' => false, 'error' => 'Please select an active table or scan a valid table QR code before ordering.'];
             }
-            $boundSessionTid = (int)($_SESSION['selected_table_id'] ?? 0);
-            if ($validatedTable['status'] === 'occupied' && $boundSessionTid !== (int)$validatedTable['id']) {
-                return ['ok' => false, 'error' => "Table {$validatedTable['table_number']} is currently occupied. Please choose an available table."];
-            }
             $validatedTableId = (int)$validatedTable['id'];
         }
 
@@ -267,6 +263,22 @@ class OrderService {
         $pdo = db();
         $pdo->beginTransaction();
         try {
+            // Lock selected table inside transaction so two customers cannot double-book the same table
+            if ($serviceMode === 'table_service' && $validatedTableId) {
+                $tblLock = $pdo->prepare("SELECT id, table_number, status, is_active FROM canteen_tables WHERE id = ? FOR UPDATE");
+                $tblLock->execute([$validatedTableId]);
+                $freshTbl = $tblLock->fetch();
+                if (!$freshTbl || (int)$freshTbl['is_active'] !== 1 || $freshTbl['status'] === 'disabled') {
+                    $pdo->rollBack();
+                    return ['ok' => false, 'error' => 'Selected table is unavailable or disabled.'];
+                }
+                if ($freshTbl['status'] === 'occupied') {
+                    $pdo->rollBack();
+                    unset($_SESSION['selected_table_id'], $_SESSION['selected_table_number'], $_SESSION['selected_table_qr']);
+                    return ['ok' => false, 'error' => "Table {$freshTbl['table_number']} is currently occupied. Please choose a free table."];
+                }
+            }
+
             // Re-lock and verify stock inside transaction to prevent overselling under concurrency
             foreach ($summary['items'] as $item) {
                 $lock = $pdo->prepare("SELECT id, name, stock_qty, is_available FROM food_items WHERE id = ? FOR UPDATE");
@@ -283,14 +295,22 @@ class OrderService {
 
             // Handle simulated demo payment failure safely
             if ($simulateFailure) {
+                $failHist = json_encode([[
+                    'from_status' => 'pending',
+                    'to_status' => 'cancelled',
+                    'changed_by' => $userId,
+                    'note' => 'Demo payment failed',
+                    'created_at' => date('Y-m-d H:i:s'),
+                ]]);
                 $pdo->prepare(
-                    "INSERT INTO orders (order_code, user_id, guest_name, customer_role, idempotency_key, subtotal_normal, role_discount_amount, combo_discount_amount, coupon_discount_amount, tax_amount, total_amount, payment_status, order_status, estimated_prep_min, notes)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', 'cancelled', ?, ?)"
+                    "INSERT INTO orders (order_code, user_id, guest_name, customer_role, idempotency_key, subtotal_normal, role_discount_amount, combo_discount_amount, coupon_discount_amount, tax_amount, total_amount, payment_status, payment_method, is_demo_mode, transaction_ref, gateway_payload, order_status, status_history_json, estimated_prep_min, notes)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', ?, 1, ?, ?, 'cancelled', ?, ?, ?)"
                 )->execute([
                     $orderCode, $userId, $guestName, $customerRole, $idempotencyKey ?: null,
                     $summary['subtotal_normal'], $summary['role_discount'], $summary['combo_discount'],
                     $summary['coupon_discount'], $summary['tax_amount'], $summary['total_amount'],
-                    $summary['estimated_prep_min'], $notes ?: 'Demo payment failed'
+                    $paymentMethod, $txRef, json_encode(['demo' => true, 'simulated_failure' => true]),
+                    $failHist, $summary['estimated_prep_min'], $notes ?: 'Demo payment failed'
                 ]);
                 $orderId = (int)$pdo->lastInsertId();
 
@@ -304,14 +324,6 @@ class OrderService {
                     ]);
                 }
 
-                $pdo->prepare(
-                    "INSERT INTO payments (order_id, user_id, payment_method, is_demo_mode, amount, status, transaction_ref, gateway_payload)
-                     VALUES (?, ?, ?, 1, ?, 'failed', ?, ?)"
-                )->execute([$orderId, $userId, $paymentMethod, $summary['total_amount'], $txRef, json_encode(['demo' => true, 'simulated_failure' => true])]);
-
-                $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, 'pending', 'cancelled', ?, 'Demo payment failed')")
-                    ->execute([$orderId, $userId]);
-
                 if ($userId) {
                     NotificationService::notifyUser($userId, 'payment_failed', 'Demo Payment Failed', "Demo payment for order $orderCode failed. No amount was charged.", "cart.php");
                 }
@@ -319,16 +331,21 @@ class OrderService {
                 return ['ok' => false, 'payment_failed' => true, 'order_id' => $orderId, 'order_code' => $orderCode, 'error' => 'Demo payment failed (simulated). Please retry with another method.'];
             }
 
-            // Confirmed Order Creation
+            // Confirmed Order Creation (with embedded payment & status history)
             $couponId = !empty($summary['coupon']) ? (int)$summary['coupon']['id'] : null;
+            $initHist = json_encode([
+                ['from_status' => null, 'to_status' => 'pending', 'changed_by' => $userId, 'note' => 'Order created', 'created_at' => date('Y-m-d H:i:s')],
+                ['from_status' => 'pending', 'to_status' => 'confirmed', 'changed_by' => $userId, 'note' => 'Demo payment verified', 'created_at' => date('Y-m-d H:i:s')],
+            ]);
             $pdo->prepare(
-                "INSERT INTO orders (order_code, user_id, guest_name, customer_role, service_mode, table_id, coupon_id, idempotency_key, subtotal_normal, role_discount_amount, combo_discount_amount, coupon_discount_amount, tax_amount, total_amount, payment_status, order_status, service_status, estimated_prep_min, notes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'confirmed', 'pending', ?, ?)"
+                "INSERT INTO orders (order_code, user_id, guest_name, customer_role, service_mode, table_id, coupon_id, idempotency_key, subtotal_normal, role_discount_amount, combo_discount_amount, coupon_discount_amount, tax_amount, total_amount, payment_status, payment_method, is_demo_mode, transaction_ref, gateway_payload, paid_at, order_status, service_status, status_history_json, estimated_prep_min, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, 1, ?, ?, NOW(), 'confirmed', 'pending', ?, ?, ?)"
             )->execute([
                 $orderCode, $userId, $guestName, $customerRole, $serviceMode, $validatedTableId, $couponId, $idempotencyKey ?: null,
                 $summary['subtotal_normal'], $summary['role_discount'], $summary['combo_discount'],
                 $summary['coupon_discount'], $summary['tax_amount'], $summary['total_amount'],
-                $summary['estimated_prep_min'], $notes ?: null
+                $paymentMethod, $txRef, json_encode(['demo' => true, 'method' => $paymentMethod]),
+                $initHist, $summary['estimated_prep_min'], $notes ?: null
             ]);
             $orderId = (int)$pdo->lastInsertId();
 
@@ -354,20 +371,8 @@ class OrderService {
 
             // Occupy table if Table Service
             if ($serviceMode === 'table_service' && $validatedTableId) {
-                TableService::syncTableOccupancy($pdo, $validatedTableId);
+                $pdo->prepare("UPDATE canteen_tables SET status = 'occupied' WHERE id = ?")->execute([$validatedTableId]);
             }
-
-            // Status history: pending -> confirmed
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, NULL, 'pending', ?, 'Order created')")
-                ->execute([$orderId, $userId]);
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, 'pending', 'confirmed', ?, 'Demo payment verified')")
-                ->execute([$orderId, $userId]);
-
-            // Record Demo Payment
-            $pdo->prepare(
-                "INSERT INTO payments (order_id, user_id, payment_method, is_demo_mode, amount, status, transaction_ref, gateway_payload, paid_at)
-                 VALUES (?, ?, ?, 1, ?, 'success', ?, ?, NOW())"
-            )->execute([$orderId, $userId, $paymentMethod, $summary['total_amount'], $txRef, json_encode(['demo' => true, 'method' => $paymentMethod])]);
 
             // Increment coupon usage count
             if (!empty($summary['coupon']) && $summary['coupon_discount'] > 0) {
@@ -389,6 +394,11 @@ class OrderService {
             }
 
             $pdo->commit();
+
+            // Clear table selection from session once ordered so the occupied table isn't reused
+            if ($serviceMode === 'table_service') {
+                unset($_SESSION['selected_table_id'], $_SESSION['selected_table_number'], $_SESSION['selected_table_qr']);
+            }
 
             // Remember latest order ID in session for guest tracking convenience
             $_SESSION['last_order_id'] = $orderId;
@@ -438,15 +448,14 @@ class OrderService {
             $estMin = self::estimatePrepTime(count($items), $totalQty, $totalQty > 0 ? $compSum / $totalQty : 2.0, $maxPrep);
 
             $qDepth = (int)(db_fetch_one("SELECT COUNT(*) AS q FROM orders WHERE order_status IN ('confirmed','accepted','preparing') AND id != ?", [$orderId])['q'] ?? 0);
-            $sCount = max(1, (int)(db_fetch_one("SELECT COUNT(*) AS s FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='kitchen' AND u.is_active=1")['s'] ?? 4));
+            $sCount = max(1, (int)(db_fetch_one("SELECT COUNT(*) AS s FROM users WHERE role_slug='kitchen' AND is_active=1")['s'] ?? 4));
+            $hist = self::appendHistory($order['status_history_json'] ?? null, [
+                ['from_status' => 'confirmed', 'to_status' => 'accepted', 'changed_by' => $kitchenStaffId, 'note' => 'Kitchen accepted order'],
+                ['from_status' => 'accepted', 'to_status' => 'preparing', 'changed_by' => $kitchenStaffId, 'note' => "Preparation started (est. {$estMin} min)"],
+            ]);
             $pdo->prepare(
-                "UPDATE orders SET order_status = 'preparing', service_status = 'preparing', kitchen_staff_id = ?, estimated_prep_min = ?, prep_queue_depth = ?, prep_staff_count = ?, accepted_at = NOW(), preparing_at = NOW() WHERE id = ?"
-            )->execute([$kitchenStaffId, $estMin, $qDepth, $sCount, $orderId]);
-
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, 'confirmed', 'accepted', ?, 'Kitchen accepted order')")
-                ->execute([$orderId, $kitchenStaffId]);
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, 'accepted', 'preparing', ?, ?)")
-                ->execute([$orderId, $kitchenStaffId, "Preparation started (est. {$estMin} min)"]);
+                "UPDATE orders SET order_status = 'preparing', service_status = 'preparing', kitchen_staff_id = ?, estimated_prep_min = ?, prep_queue_depth = ?, prep_staff_count = ?, status_history_json = ?, accepted_at = NOW(), preparing_at = NOW() WHERE id = ?"
+            )->execute([$kitchenStaffId, $estMin, $qDepth, $sCount, $hist, $orderId]);
 
             if ($order['user_id']) {
                 NotificationService::notifyUser((int)$order['user_id'], 'order_preparing', "Preparing {$order['order_code']}", "Kitchen accepted your order! Estimated time: about {$estMin} min.", "order_status.php?order_id=$orderId");
@@ -476,13 +485,15 @@ class OrderService {
                 return ['ok' => false, 'error' => 'Only confirmed/accepted orders can be rejected.'];
             }
 
-            $pdo->prepare("UPDATE orders SET order_status = 'rejected', service_status = 'cancelled', payment_status = 'refunded', kitchen_staff_id = ?, rejection_reason = ? WHERE id = ?")
-                ->execute([$kitchenStaffId, $reason, $orderId]);
+            $hist = self::appendHistory($order['status_history_json'] ?? null, [
+                ['from_status' => $order['order_status'], 'to_status' => 'rejected', 'changed_by' => $kitchenStaffId, 'note' => $reason],
+            ]);
+            $pdo->prepare(
+                "UPDATE orders SET order_status = 'rejected', service_status = 'cancelled', payment_status = 'refunded', kitchen_staff_id = ?, rejection_reason = ?, refund_reason = ?, refund_ref = ?, refunded_at = NOW(), status_history_json = ? WHERE id = ?"
+            )->execute([$kitchenStaffId, $reason, "Kitchen rejected: $reason", 'DEMO-RFD-' . $orderId, $hist, $orderId]);
             if ($order['table_id']) {
                 TableService::syncTableOccupancy($pdo, (int)$order['table_id']);
             }
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, ?, 'rejected', ?, ?)")
-                ->execute([$orderId, $order['order_status'], $kitchenStaffId, $reason]);
 
             // Restore food item stock
             $items = db_fetch_all("SELECT food_item_id, quantity FROM order_items WHERE order_id = ?", [$orderId]);
@@ -490,10 +501,6 @@ class OrderService {
                 $pdo->prepare("UPDATE food_items SET stock_qty = stock_qty + ?, is_available = 1 WHERE id = ?")
                     ->execute([$it['quantity'], $it['food_item_id']]);
             }
-
-            // Record demo refund directly on payments
-            $pdo->prepare("UPDATE payments SET status = 'refunded', refund_reason = ?, refund_ref = ?, refunded_at = NOW() WHERE order_id = ?")
-                ->execute(["Kitchen rejected: $reason", 'DEMO-RFD-' . $orderId, $orderId]);
 
             if ($order['user_id']) {
                 NotificationService::notifyUser((int)$order['user_id'], 'refund', "Order {$order['order_code']} Rejected", "Reason: $reason. Demo refund initiated.", "order_status.php?order_id=$orderId");
@@ -536,13 +543,13 @@ class OrderService {
                 $tokenCode = 'T-' . str_pad((string)$seq, 2, '0', STR_PAD_LEFT);
             }
 
-            $pdo->prepare(
-                "UPDATE orders SET order_status = 'ready', service_status = 'ready', collection_token = ?, actual_prep_min = ?, ready_at = NOW() WHERE id = ?"
-            )->execute([$tokenCode, $actualMin, $orderId]);
-
             $histNote = $isTableMode ? 'Ready for table service' : "Ready for collection with token $tokenCode";
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, ?, 'ready', ?, ?)")
-                ->execute([$orderId, $order['order_status'], $kitchenStaffId, $histNote]);
+            $hist = self::appendHistory($order['status_history_json'] ?? null, [
+                ['from_status' => $order['order_status'], 'to_status' => 'ready', 'changed_by' => $kitchenStaffId, 'note' => $histNote],
+            ]);
+            $pdo->prepare(
+                "UPDATE orders SET order_status = 'ready', service_status = 'ready', collection_token = ?, actual_prep_min = ?, status_history_json = ?, ready_at = NOW() WHERE id = ?"
+            )->execute([$tokenCode, $actualMin, $hist, $orderId]);
 
             if ($order['user_id']) {
                 $notifMsg = $isTableMode
@@ -584,17 +591,15 @@ class OrderService {
             }
 
             $finalStatus = $isTableMode ? 'served' : 'collected';
-            $pdo->prepare(
-                "UPDATE orders SET order_status = ?, service_status = ?, token_verified_at = IF(? = 0, NOW(), token_verified_at), collected_at = NOW() WHERE id = ?"
-            )->execute([$finalStatus, $finalStatus, $isTableMode ? 1 : 0, $orderId]);
-
-            if ($isTableMode && $order['table_id']) {
-                TableService::syncTableOccupancy($pdo, (int)$order['table_id']);
-            }
-
             $note = $isTableMode ? 'Served at table' : 'Handed over at counter';
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, 'ready', ?, ?, ?)")
-                ->execute([$orderId, $finalStatus, $kitchenStaffId, $note]);
+            $hist = self::appendHistory($order['status_history_json'] ?? null, [
+                ['from_status' => 'ready', 'to_status' => $finalStatus, 'changed_by' => $kitchenStaffId, 'note' => $note],
+            ]);
+            $pdo->prepare(
+                "UPDATE orders SET order_status = ?, service_status = ?, token_verified_at = IF(? = 0, NOW(), token_verified_at), status_history_json = ?, collected_at = NOW() WHERE id = ?"
+            )->execute([$finalStatus, $finalStatus, $isTableMode ? 1 : 0, $hist, $orderId]);
+
+            // Keep table occupied after 'served' while customer is dining; Kitchen frees it after cleaning plates!
 
             if ($order['user_id']) {
                 $msg = $isTableMode ? "Your order {$order['order_code']} has been served. Enjoy your meal!" : "Enjoy your meal! Leave a quick rating anytime.";
@@ -631,12 +636,11 @@ class OrderService {
 
             if (!$isAdminActor && !in_array($order['order_status'], ['pending', 'confirmed'], true)) {
                 // Request refund if already preparing/ready
-                $pdo->prepare("UPDATE orders SET order_status = 'refund_requested', cancellation_reason = ? WHERE id = ?")
-                    ->execute([$reason, $orderId]);
-                $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, ?, 'refund_requested', ?, ?)")
-                    ->execute([$orderId, $order['order_status'], $actorId, $reason]);
-                $pdo->prepare("UPDATE payments SET status = 'refund_requested', refund_reason = ? WHERE order_id = ?")
-                    ->execute([$reason, $orderId]);
+                $hist = self::appendHistory($order['status_history_json'] ?? null, [
+                    ['from_status' => $order['order_status'], 'to_status' => 'refund_requested', 'changed_by' => $actorId, 'note' => $reason],
+                ]);
+                $pdo->prepare("UPDATE orders SET order_status = 'refund_requested', payment_status = 'refund_requested', cancellation_reason = ?, refund_reason = ?, status_history_json = ? WHERE id = ?")
+                    ->execute([$reason, $reason, $hist, $orderId]);
                 NotificationService::notifyRole('admin', 'refund', "Refund Requested: {$order['order_code']}", $reason, 'admin/orders.php');
                 $pdo->commit();
                 return ['ok' => true, 'status' => 'refund_requested'];
@@ -644,14 +648,20 @@ class OrderService {
 
             $newStatus = $asRefund ? 'refunded' : 'cancelled';
             $newPayStatus = ($order['payment_status'] === 'paid' || $asRefund) ? 'refunded' : $order['payment_status'];
+            $hist = self::appendHistory($order['status_history_json'] ?? null, [
+                ['from_status' => $order['order_status'], 'to_status' => $newStatus, 'changed_by' => $actorId, 'note' => $reason],
+            ]);
 
-            $pdo->prepare("UPDATE orders SET order_status = ?, service_status = 'cancelled', payment_status = ?, cancellation_reason = ? WHERE id = ?")
-                ->execute([$newStatus, $newPayStatus, $reason, $orderId]);
+            if ($newPayStatus === 'refunded') {
+                $pdo->prepare("UPDATE orders SET order_status = ?, service_status = 'cancelled', payment_status = ?, cancellation_reason = ?, refund_reason = ?, refund_ref = ?, refunded_at = NOW(), status_history_json = ? WHERE id = ?")
+                    ->execute([$newStatus, $newPayStatus, $reason, "Demo refund: $reason", 'DEMO-RFD-' . $orderId, $hist, $orderId]);
+            } else {
+                $pdo->prepare("UPDATE orders SET order_status = ?, service_status = 'cancelled', payment_status = ?, cancellation_reason = ?, status_history_json = ? WHERE id = ?")
+                    ->execute([$newStatus, $newPayStatus, $reason, $hist, $orderId]);
+            }
             if ($order['table_id']) {
                 TableService::syncTableOccupancy($pdo, (int)$order['table_id']);
             }
-            $pdo->prepare("INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note) VALUES (?, ?, ?, ?, ?)")
-                ->execute([$orderId, $order['order_status'], $newStatus, $actorId, $reason]);
 
             // Restore item stock if not collected
             if (in_array($order['order_status'], ['confirmed', 'accepted', 'preparing'], true)) {
@@ -660,11 +670,6 @@ class OrderService {
                     $pdo->prepare("UPDATE food_items SET stock_qty = stock_qty + ?, is_available = 1 WHERE id = ?")
                         ->execute([$it['quantity'], $it['food_item_id']]);
                 }
-            }
-
-            if ($newPayStatus === 'refunded') {
-                $pdo->prepare("UPDATE payments SET status = 'refunded', refund_reason = ?, refund_ref = ?, refunded_at = NOW() WHERE order_id = ?")
-                    ->execute(["Demo refund: $reason", 'DEMO-RFD-' . $orderId, $orderId]);
             }
 
             if ($order['user_id']) {
@@ -676,6 +681,17 @@ class OrderService {
             $pdo->rollBack();
             return ['ok' => false, 'error' => $e->getMessage()];
         }
+    }
+
+    private static function appendHistory(?string $existingJson, array $newEntries): string {
+        $arr = $existingJson ? json_decode($existingJson, true) : [];
+        if (!is_array($arr)) $arr = [];
+        $now = date('Y-m-d H:i:s');
+        foreach ($newEntries as $ent) {
+            $ent['created_at'] = $ent['created_at'] ?? $now;
+            $arr[] = $ent;
+        }
+        return json_encode($arr);
     }
 }
 

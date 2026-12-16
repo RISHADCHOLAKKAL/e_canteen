@@ -153,9 +153,9 @@ class DemandPredictor {
             $relLabel = $tp['hist_count'] >= 14 ? 'high' : ($tp['hist_count'] >= 5 ? 'medium' : 'low');
 
             db_execute(
-                "INSERT INTO demand_forecasts (model_id, food_item_id, forecast_date, pred_tomorrow_qty, pred_7d_qty, pred_30d_qty, expected_tomorrow_revenue, demand_tier, recommended_prep_qty, reliability_note)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE pred_tomorrow_qty=VALUES(pred_tomorrow_qty), pred_7d_qty=VALUES(pred_7d_qty), pred_30d_qty=VALUES(pred_30d_qty), expected_tomorrow_revenue=VALUES(expected_tomorrow_revenue), demand_tier=VALUES(demand_tier), recommended_prep_qty=VALUES(recommended_prep_qty), reliability_note=VALUES(reliability_note)",
+                "INSERT INTO ai_insights (insight_type, model_id, food_item_id, forecast_date, pred_qty, pred_7d_qty, pred_30d_qty, pred_revenue, demand_tier, recommended_prep_qty, note)
+                 VALUES ('demand_forecast', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE model_id=VALUES(model_id), pred_qty=VALUES(pred_qty), pred_7d_qty=VALUES(pred_7d_qty), pred_30d_qty=VALUES(pred_30d_qty), pred_revenue=VALUES(pred_revenue), demand_tier=VALUES(demand_tier), recommended_prep_qty=VALUES(recommended_prep_qty), note=VALUES(note)",
                 [$modelId, $fid, $tomorrowDate, $q1, $tp['q7'], $tp['q30'], $expRev, $tier, $q1, $rel]
             );
         }

@@ -208,8 +208,9 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 const baseQrUrl = <?= json_encode($baseQrUrl) ?>;
-const tableModal = new bootstrap.Modal(document.getElementById('tableModal'));
-const qrModal = new bootstrap.Modal(document.getElementById('qrModal'));
+function getModal(id) {
+  return bootstrap.Modal.getOrCreateInstance(document.getElementById(id));
+}
 
 async function switchServiceMode(mode) {
   const label = mode === 'table_service' ? 'MODE A: TABLE SERVICE' : 'MODE B: SELF-SERVICE';
@@ -224,7 +225,7 @@ function openAddTable() {
   document.getElementById('tableForm').reset();
   document.getElementById('tId').value = 0;
   document.getElementById('tActive').checked = true;
-  tableModal.show();
+  getModal('tableModal').show();
 }
 
 function openEditTable(t) {
@@ -233,7 +234,7 @@ function openEditTable(t) {
   document.getElementById('tNumber').value = t.table_number;
   document.getElementById('tCapacity').value = t.capacity;
   document.getElementById('tActive').checked = Number(t.is_active) === 1;
-  tableModal.show();
+  getModal('tableModal').show();
 }
 
 document.getElementById('tableForm').addEventListener('submit', async (e) => {
@@ -291,7 +292,7 @@ function renderQrIntoModal(tableNum, qrCode, tableId) {
 
 function openQrModal(t) {
   renderQrIntoModal(t.table_number, t.qr_code, t.id);
-  qrModal.show();
+  getModal('qrModal').show();
 }
 </script>
 </div></div></div>

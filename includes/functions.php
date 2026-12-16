@@ -44,8 +44,9 @@ function client_ip(): string {
 function audit_log(?int $userId, ?string $roleSlug, string $action, ?string $entityType = null, ?int $entityId = null, string $details = ''): void {
     try {
         db_execute(
-            "INSERT INTO audit_logs (user_id, role_slug, action, entity_type, entity_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [$userId, $roleSlug, $action, $entityType, $entityId, $details, client_ip()]
+            "INSERT INTO notifications (record_kind, user_id, target_role, type, title, message, entity_type, entity_id, ip_address, is_read)
+             VALUES ('audit', ?, ?, 'audit', ?, ?, ?, ?, ?, 1)",
+            [$userId, $roleSlug, $action, $details, $entityType, $entityId, client_ip()]
         );
     } catch (Throwable $e) {
         // Non-fatal logging failure
@@ -95,8 +96,8 @@ function resolve_todays_special_id(): ?int {
         return (int)$marked['id'];
     }
     $dayName = date('l');
-    $wm = db_fetch_one("SELECT special_food_id FROM weekly_menu WHERE day_of_week = ?", [$dayName]);
-    return $wm ? (int)$wm['special_food_id'] : null;
+    $wm = db_fetch_one("SELECT setting_value FROM system_settings WHERE setting_key = ?", ['weekly_' . $dayName]);
+    return $wm ? (int)$wm['setting_value'] : null;
 }
 
 function validate_uploaded_image(array $file, string $subDir = 'food'): array {

@@ -7,9 +7,16 @@ $foods = db_fetch_all("SELECT id, name FROM food_items ORDER BY name ASC");
 $foodNames = [];
 foreach ($foods as $f) $foodNames[(int)$f['id']] = $f['name'];
 
-$rows = db_fetch_all("SELECT * FROM weekly_menu");
+$rows = db_fetch_all("SELECT setting_key, setting_value, description FROM system_settings WHERE setting_group = 'weekly_menu'");
 $byDay = [];
-foreach ($rows as $r) $byDay[$r['day_of_week']] = $r;
+foreach ($rows as $r) {
+    $dayKey = str_replace('weekly_', '', $r['setting_key']);
+    $byDay[$dayKey] = [
+        'day_of_week' => $dayKey,
+        'special_food_id' => (int)$r['setting_value'],
+        'notes' => $r['description'] ?? '',
+    ];
+}
 $daysOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 $todayName = date('l');
 

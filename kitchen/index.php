@@ -50,6 +50,18 @@ require_once __DIR__ . '/../includes/header.php';
     <div id="newOrderAlertBox" class="d-none px-3 py-2 rounded-3 shadow-sm" style="background:var(--ec-green-soft); border:1.5px solid var(--ec-green); color:#1B5E20;"></div>
   </div>
 
+  <!-- Live Table Status & Clearing Panel (Visible ONLY in Table Service Mode) -->
+  <div id="kitchenTablesPanel" class="ec-panel mb-3 d-none">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <div>
+        <h6 class="fw-bold mb-0" style="color:var(--ec-espresso);"><i class="bi bi-grid-3x3-gap me-1"></i> Live Dining Tables (Table Service Mode)</h6>
+        <small class="text-muted">Occupied tables are locked for other customers. Mark a table empty after collecting plates &amp; cleaning.</small>
+      </div>
+      <div id="kitchenTablesSummary" class="d-flex gap-2 small"></div>
+    </div>
+    <div id="kitchenTablesGrid" class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-xl-6 g-2"></div>
+  </div>
+
   <!-- 3-Column Live Kanban Board (PDF Page 9) -->
   <div class="row g-3 mb-4">
     <div class="col-lg-4">

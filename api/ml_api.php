@@ -38,11 +38,12 @@ if ($action === 'combo_decision') {
     $customDiscount = isset($data['discount']) ? (float)$data['discount'] : null;
 
     $rule = db_fetch_one(
-        "SELECT mbr.*, f1.name AS ant_name, f1.student_price AS ant_price, f2.name AS con_name, f2.student_price AS con_price
-         FROM market_basket_rules mbr
-         JOIN food_items f1 ON f1.id = mbr.antecedent_food_id
-         JOIN food_items f2 ON f2.id = mbr.consequent_food_id
-         WHERE mbr.id = ?",
+        "SELECT mbr.*, mbr.food_item_id AS antecedent_food_id, mbr.related_food_id AS consequent_food_id,
+                f1.name AS ant_name, f1.student_price AS ant_price, f2.name AS con_name, f2.student_price AS con_price
+         FROM ai_insights mbr
+         JOIN food_items f1 ON f1.id = mbr.food_item_id
+         JOIN food_items f2 ON f2.id = mbr.related_food_id
+         WHERE mbr.id = ? AND mbr.insight_type = 'market_basket'",
         [$ruleId]
     );
     if (!$rule) {
@@ -58,25 +59,27 @@ if ($action === 'combo_decision') {
             $comboPrice = max(5.0, round($origTotal - $disc, 2));
             $name = $rule['ant_name'] . ' + ' . $rule['con_name'];
             $desc = sprintf('AI Market Basket Combo (%.0f%% bought together, Lift %.2f)', $rule['confidence'] * 100, $rule['lift']);
+            $itemsJson = json_encode([
+                ['food_item_id' => (int)$rule['antecedent_food_id'], 'quantity' => 1],
+                ['food_item_id' => (int)$rule['consequent_food_id'], 'quantity' => 1],
+            ]);
 
             if ($rule['combo_offer_id']) {
-                $pdo->prepare("UPDATE combo_offers SET original_total=?, combo_price=?, discount_amount=?, status='approved', is_active=1, approved_by=? WHERE id=?")
-                    ->execute([$origTotal, $comboPrice, $disc, $uid, $rule['combo_offer_id']]);
+                $pdo->prepare("UPDATE combo_offers SET items_json=?, original_total=?, combo_price=?, discount_amount=?, status='approved', is_active=1, approved_by=? WHERE id=?")
+                    ->execute([$itemsJson, $origTotal, $comboPrice, $disc, $uid, $rule['combo_offer_id']]);
                 $comboId = (int)$rule['combo_offer_id'];
             } else {
-                $pdo->prepare("INSERT INTO combo_offers (name, description, original_total, combo_price, discount_amount, source, support_pct, confidence_pct, lift_score, status, is_active, approved_by) VALUES (?, ?, ?, ?, ?, 'ai_apriori', ?, ?, ?, 'approved', 1, ?)")
-                    ->execute([$name, $desc, $origTotal, $comboPrice, $disc, round($rule['support'] * 100, 2), round($rule['confidence'] * 100, 2), $rule['lift'], $uid]);
+                $pdo->prepare("INSERT INTO combo_offers (name, description, items_json, original_total, combo_price, discount_amount, source, support_pct, confidence_pct, lift_score, status, is_active, approved_by) VALUES (?, ?, ?, ?, ?, ?, 'ai_apriori', ?, ?, ?, 'approved', 1, ?)")
+                    ->execute([$name, $desc, $itemsJson, $origTotal, $comboPrice, $disc, round($rule['support'] * 100, 2), round($rule['confidence'] * 100, 2), $rule['lift'], $uid]);
                 $comboId = (int)$pdo->lastInsertId();
-                $pdo->prepare("INSERT INTO combo_items (combo_id, food_item_id, quantity) VALUES (?, ?, 1), (?, ?, 1)")
-                    ->execute([$comboId, $rule['antecedent_food_id'], $comboId, $rule['consequent_food_id']]);
             }
-            $pdo->prepare("UPDATE market_basket_rules SET admin_status='approved', combo_offer_id=?, suggested_discount=?, suggested_combo_price=? WHERE id=?")
+            $pdo->prepare("UPDATE ai_insights SET admin_status='approved', combo_offer_id=?, suggested_discount=?, suggested_combo_price=? WHERE id=?")
                 ->execute([$comboId, $disc, $comboPrice, $ruleId]);
         } else {
             if ($rule['combo_offer_id']) {
                 $pdo->prepare("UPDATE combo_offers SET status='rejected', is_active=0 WHERE id=?")->execute([$rule['combo_offer_id']]);
             }
-            $pdo->prepare("UPDATE market_basket_rules SET admin_status='rejected' WHERE id=?")->execute([$ruleId]);
+            $pdo->prepare("UPDATE ai_insights SET admin_status='rejected' WHERE id=?")->execute([$ruleId]);
         }
         $pdo->commit();
         audit_log($uid, 'admin', 'combo_suggestion_' . $decision, 'market_basket_rule', $ruleId, "Decision: $decision");

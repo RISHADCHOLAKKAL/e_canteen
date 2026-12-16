@@ -45,8 +45,8 @@ if ($reportType === 'food_sales') {
     $title = "Food Wastage Report ($from to $to)";
     $headers = ['Date', 'Food Item', 'Prepared', 'Sold', 'Unsold', 'Wastage %', 'Est. Loss (Rs.)'];
     $data = db_fetch_all(
-        "SELECT w.*, f.name FROM wastage_records w JOIN food_items f ON f.id=w.food_item_id
-         WHERE w.record_date BETWEEN ? AND ? ORDER BY w.record_date DESC",
+        "SELECT w.*, f.name FROM inventory_transactions w JOIN food_items f ON f.id=w.food_item_id
+         WHERE w.transaction_type = 'daily_wastage' AND w.record_date BETWEEN ? AND ? ORDER BY w.record_date DESC",
         [$from, $to]
     );
     foreach ($data as $d) {
@@ -56,9 +56,11 @@ if ($reportType === 'food_sales') {
     $title = "AI Demand Forecast Report (" . date('Y-m-d') . ")";
     $headers = ['Food Item', 'Tomorrow Qty', '7-Day Qty', '30-Day Qty', 'Rec. Prep', 'Pred. Wastage %', 'Tier'];
     $data = db_fetch_all(
-        "SELECT df.*, f.name FROM demand_forecasts df JOIN food_items f ON f.id=df.food_item_id
-         WHERE df.forecast_date = (SELECT MAX(forecast_date) FROM demand_forecasts)
-         ORDER BY df.pred_tomorrow_qty DESC"
+        "SELECT df.pred_qty AS pred_tomorrow_qty, df.pred_7d_qty, df.pred_30d_qty, df.recommended_prep_qty, df.predicted_wastage_pct, df.demand_tier, f.name
+         FROM ai_insights df JOIN food_items f ON f.id=df.food_item_id
+         WHERE df.insight_type = 'demand_forecast'
+           AND df.forecast_date = (SELECT MAX(forecast_date) FROM ai_insights WHERE insight_type = 'demand_forecast')
+         ORDER BY df.pred_qty DESC"
     );
     foreach ($data as $d) {
         $rows[] = [$d['name'], (string)$d['pred_tomorrow_qty'], (string)$d['pred_7d_qty'], (string)$d['pred_30d_qty'], (string)$d['recommended_prep_qty'], $d['predicted_wastage_pct'] . '%', strtoupper($d['demand_tier'])];

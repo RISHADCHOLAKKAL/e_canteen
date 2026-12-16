@@ -16,8 +16,9 @@ $feedbacks = db_fetch_all(
      ORDER BY c.created_at DESC LIMIT 25"
 );
 $reviews = db_fetch_all(
-    "SELECT r.*, f.name AS food_name, COALESCE(u.name, r.guest_name, 'Guest') AS author_name
-     FROM reviews r JOIN food_items f ON f.id=r.food_item_id LEFT JOIN users u ON u.id=r.user_id
+    "SELECT r.*, r.description AS comment, f.name AS food_name, COALESCE(u.name, r.guest_name, 'Guest') AS author_name
+     FROM complaints r JOIN food_items f ON f.id=r.food_item_id LEFT JOIN users u ON u.id=r.user_id
+     WHERE r.entry_type = 'review'
      ORDER BY r.created_at DESC LIMIT 25"
 );
 

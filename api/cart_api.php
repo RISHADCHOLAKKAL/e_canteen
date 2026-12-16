@@ -2,7 +2,10 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../services/OrderService.php';
 
-require_role(['student_staff', 'guest', 'admin'], true);
+if (is_guest()) {
+    json_response(['ok' => false, 'auth_required' => true, 'error' => 'Please sign in or register to add items and place orders.'], 403);
+}
+require_role(['student_staff', 'admin', 'kitchen'], true);
 
 if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
     $_SESSION['cart'] = [];
@@ -101,16 +104,27 @@ if ($action === 'add_combo') {
     if (!$combo) {
         json_response(['ok' => false, 'error' => 'Combo offer is not available.'], 404);
     }
-    $cItems = db_fetch_all(
-        "SELECT ci.food_item_id, ci.quantity, f.name, f.stock_qty, f.is_available
-         FROM combo_items ci JOIN food_items f ON f.id = ci.food_item_id WHERE ci.combo_id = ?",
-        [$comboId]
-    );
-    foreach ($cItems as $ci) {
-        $need = (int)($_SESSION['cart'][$ci['food_item_id']] ?? 0) + (int)$ci['quantity'];
-        if ((int)$ci['is_available'] !== 1 || (int)$ci['stock_qty'] < $need) {
-            json_response(['ok' => false, 'error' => "{$ci['name']} does not have enough stock for this combo."]);
+    $rawItems = json_decode($combo['items_json'] ?? '[]', true);
+    if (!is_array($rawItems) || empty($rawItems)) {
+        json_response(['ok' => false, 'error' => 'Combo items are not configured.'], 400);
+    }
+    $foodIds = array_map(fn($x) => (int)($x['food_item_id'] ?? 0), $rawItems);
+    $placeholders = implode(',', array_fill(0, count($foodIds), '?'));
+    $foods = db_fetch_all("SELECT id, name, stock_qty, is_available FROM food_items WHERE id IN ($placeholders)", $foodIds);
+    $foodMap = [];
+    foreach ($foods as $f) $foodMap[(int)$f['id']] = $f;
+
+    $cItems = [];
+    foreach ($rawItems as $ri) {
+        $fid = (int)($ri['food_item_id'] ?? 0);
+        $qty = max(1, (int)($ri['quantity'] ?? 1));
+        if (!isset($foodMap[$fid])) continue;
+        $f = $foodMap[$fid];
+        $need = (int)($_SESSION['cart'][$fid] ?? 0) + $qty;
+        if ((int)$f['is_available'] !== 1 || (int)$f['stock_qty'] < $need) {
+            json_response(['ok' => false, 'error' => "{$f['name']} does not have enough stock for this combo."]);
         }
+        $cItems[] = ['food_item_id' => $fid, 'quantity' => $qty];
     }
     foreach ($cItems as $ci) {
         $_SESSION['cart'][$ci['food_item_id']] = (int)($_SESSION['cart'][$ci['food_item_id']] ?? 0) + (int)$ci['quantity'];

@@ -20,7 +20,8 @@ class WastagePredictor {
         $rows = db_fetch_all(
             "SELECT w.*, DAYOFWEEK(w.record_date) AS dow,
                     IF(DAYOFWEEK(w.record_date) IN (1,7), 'weekend', 'working_day') AS day_type
-             FROM wastage_records w
+             FROM inventory_transactions w
+             WHERE w.transaction_type = 'daily_wastage' AND w.food_item_id IS NOT NULL
              ORDER BY w.record_date ASC, w.food_item_id ASC"
         );
         $count = count($rows);
@@ -60,7 +61,7 @@ class WastagePredictor {
 
         $fullWeights = MLHelper::solveRidgeRegression($X, $y, 1.0);
 
-        // Update recommended preparation quantity & predicted wastage % in demand_forecasts
+        // Update recommended preparation quantity & predicted wastage % in ai_insights
         $tomorrowDate = date('Y-m-d', strtotime('+1 day'));
         $season = get_setting('current_season', 'winter');
         $isWin = $season === 'winter' ? 1.0 : 0.0;
@@ -75,7 +76,7 @@ class WastagePredictor {
             $last7 = array_slice($h, -7);
             $roll7Sold = empty($last7) ? 10.0 : (array_sum($last7) / count($last7));
 
-            $df = db_fetch_one("SELECT pred_tomorrow_qty FROM demand_forecasts WHERE food_item_id = ? AND forecast_date = ?", [$fid, $tomorrowDate]);
+            $df = db_fetch_one("SELECT pred_qty AS pred_tomorrow_qty FROM ai_insights WHERE insight_type = 'demand_forecast' AND food_item_id = ? AND forecast_date = ?", [$fid, $tomorrowDate]);
             $predDemand = $df ? (int)$df['pred_tomorrow_qty'] : (int)round($roll7Sold);
 
             // Predict unsold if we prepared predDemand * 1.15
@@ -88,7 +89,7 @@ class WastagePredictor {
 
             if ($df) {
                 db_execute(
-                    "UPDATE demand_forecasts SET recommended_prep_qty = ?, predicted_wastage_pct = ? WHERE food_item_id = ? AND forecast_date = ?",
+                    "UPDATE ai_insights SET recommended_prep_qty = ?, predicted_wastage_pct = ? WHERE insight_type = 'demand_forecast' AND food_item_id = ? AND forecast_date = ?",
                     [$optPrep, $predWastePct, $fid, $tomorrowDate]
                 );
             }

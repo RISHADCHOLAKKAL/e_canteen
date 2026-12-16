@@ -9,12 +9,12 @@ require_once __DIR__ . '/../includes/functions.php';
 class TableService {
     public static function getServiceMode(): string {
         try {
-            $row = db_fetch_one("SELECT service_mode FROM service_settings WHERE id = 1");
-            if ($row && in_array($row['service_mode'], ['table_service', 'self_service'], true)) {
-                return $row['service_mode'];
+            $row = db_fetch_one("SELECT setting_value FROM system_settings WHERE setting_key = 'service_mode'");
+            if ($row && in_array($row['setting_value'], ['table_service', 'self_service'], true)) {
+                return $row['setting_value'];
             }
         } catch (Throwable $e) {
-            // Fallback if table not yet migrated
+            // Fallback if setting not yet initialized
         }
         return 'self_service';
     }
@@ -28,10 +28,12 @@ class TableService {
             return ['ok' => false, 'error' => 'Invalid service mode.'];
         }
         db_execute(
-            "INSERT INTO service_settings (id, service_mode) VALUES (1, ?) ON DUPLICATE KEY UPDATE service_mode = VALUES(service_mode)",
+            "INSERT INTO system_settings (setting_key, setting_value, setting_group, description)
+             VALUES ('service_mode', ?, 'service', 'Active service mode: table_service or self_service')
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
             [$mode]
         );
-        audit_log($adminId, 'admin', 'change_service_mode', 'service_settings', 1, 'Switched Canteen Service Mode to ' . $mode);
+        audit_log($adminId, 'admin', 'change_service_mode', 'system_settings', 1, 'Switched Canteen Service Mode to ' . $mode);
         return ['ok' => true, 'service_mode' => $mode];
     }
 
@@ -106,6 +108,9 @@ class TableService {
         if ((int)$t['is_active'] !== 1 || $t['status'] === 'disabled') {
             return ['ok' => false, 'error' => "Table {$t['table_number']} is currently disabled. Please choose another table."];
         }
+        if ($t['status'] === 'occupied') {
+            return ['ok' => false, 'error' => "Table {$t['table_number']} is currently occupied. Please choose an available table."];
+        }
         $_SESSION['selected_table_id'] = (int)$t['id'];
         $_SESSION['selected_table_number'] = $t['table_number'];
         $_SESSION['selected_table_qr'] = $t['qr_code'];
@@ -118,11 +123,7 @@ class TableService {
             return ['ok' => false, 'error' => 'Selected table is unavailable or disabled.'];
         }
         if ($t['status'] === 'occupied') {
-            // Allow if already bound to current session, otherwise check if occupied
-            $boundId = (int)($_SESSION['selected_table_id'] ?? 0);
-            if ($boundId !== (int)$t['id']) {
-                return ['ok' => false, 'error' => "Table {$t['table_number']} is currently occupied. Please select an available table."];
-            }
+            return ['ok' => false, 'error' => "Table {$t['table_number']} is currently occupied. Please select an available table."];
         }
         $_SESSION['selected_table_id'] = (int)$t['id'];
         $_SESSION['selected_table_number'] = $t['table_number'];
@@ -134,11 +135,38 @@ class TableService {
         $tid = (int)($_SESSION['selected_table_id'] ?? 0);
         if ($tid <= 0) return null;
         $t = self::validateActiveTableById($tid);
-        if (!$t) {
+        if (!$t || $t['status'] === 'occupied') {
             unset($_SESSION['selected_table_id'], $_SESSION['selected_table_number'], $_SESSION['selected_table_qr']);
             return null;
         }
         return $t;
+    }
+
+    /**
+     * Kitchen staff marks an occupied table as empty/available after customer leaves and plates are cleared.
+     */
+    public static function freeTableByKitchen(int $tableId, int $staffId): array {
+        if ($tableId <= 0) {
+            return ['ok' => false, 'error' => 'Invalid table ID.'];
+        }
+        $t = db_fetch_one("SELECT * FROM canteen_tables WHERE id = ?", [$tableId]);
+        if (!$t) {
+            return ['ok' => false, 'error' => 'Table not found.'];
+        }
+        if ((int)$t['is_active'] !== 1 || $t['status'] === 'disabled') {
+            return ['ok' => false, 'error' => "Table {$t['table_number']} is currently disabled."];
+        }
+        $activeOrders = (int)(db_fetch_one(
+            "SELECT COUNT(*) AS c FROM orders WHERE table_id = ? AND order_status IN ('pending','confirmed','accepted','preparing','ready')",
+            [$tableId]
+        )['c'] ?? 0);
+        if ($activeOrders > 0) {
+            return ['ok' => false, 'error' => "Table {$t['table_number']} still has $activeOrders active order(s) in the kitchen. Serve or cancel them first."];
+        }
+        db_execute("UPDATE canteen_tables SET status = 'available' WHERE id = ?", [$tableId]);
+        $role = ($_SESSION['auth_role'] ?? '') === 'admin' ? 'admin' : 'kitchen';
+        audit_log($staffId, $role, 'kitchen_free_table', 'canteen_tables', $tableId, "Marked Table {$t['table_number']} empty/available after cleaning");
+        return ['ok' => true, 'table_number' => $t['table_number']];
     }
 
     /**

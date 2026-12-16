@@ -71,7 +71,7 @@ if ($action === 'list') {
         $it['is_favorite'] = in_array((int)$it['id'], $favIds, true);
         $it['sold_out'] = ($it['is_available'] !== 1 || $it['stock_qty'] <= 0);
     }
-    json_response(['ok' => true, 'items' => $items, 'is_student_staff' => $isStudentStaff]);
+    json_response(['ok' => true, 'items' => $items, 'is_student_staff' => $isStudentStaff, 'is_guest' => is_guest()]);
 }
 
 if ($action === 'toggle_favorite' && $_SERVER['REQUEST_METHOD'] === 'POST') {

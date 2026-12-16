@@ -109,12 +109,19 @@ class SalesForecaster {
         $tomorrowDate = date('Y-m-d', strtotime('+1 day'));
         $relNote = "Trained on $count historical sales days (MAE: Rs." . number_format((float)$metrics['mae'], 0) . ")";
 
-        db_execute(
-            "INSERT INTO sales_forecasts (model_id, forecast_date, pred_tomorrow_revenue, pred_7d_revenue, pred_30d_revenue, pred_tomorrow_orders, peak_hour_window, best_selling_food_id, reliability_note)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE pred_tomorrow_revenue=VALUES(pred_tomorrow_revenue), pred_7d_revenue=VALUES(pred_7d_revenue), pred_30d_revenue=VALUES(pred_30d_revenue), pred_tomorrow_orders=VALUES(pred_tomorrow_orders), peak_hour_window=VALUES(peak_hour_window), best_selling_food_id=VALUES(best_selling_food_id), reliability_note=VALUES(reliability_note)",
-            [$modelId, $tomorrowDate, $revTom, round($rev7, 2), round($rev30, 2), $ordTom, $peakWindow, $bestFoodId, $relNote]
-        );
+        $existingSf = db_fetch_one("SELECT id FROM ai_insights WHERE insight_type = 'sales_forecast' AND forecast_date = ?", [$tomorrowDate]);
+        if ($existingSf) {
+            db_execute(
+                "UPDATE ai_insights SET model_id=?, food_item_id=?, pred_revenue=?, pred_7d_revenue=?, pred_30d_revenue=?, pred_qty=?, peak_hour_window=?, note=? WHERE id=?",
+                [$modelId, $bestFoodId, $revTom, round($rev7, 2), round($rev30, 2), $ordTom, $peakWindow, $relNote, $existingSf['id']]
+            );
+        } else {
+            db_execute(
+                "INSERT INTO ai_insights (insight_type, model_id, food_item_id, forecast_date, pred_revenue, pred_7d_revenue, pred_30d_revenue, pred_qty, peak_hour_window, note)
+                 VALUES ('sales_forecast', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$modelId, $bestFoodId, $tomorrowDate, $revTom, round($rev7, 2), round($rev30, 2), $ordTom, $peakWindow, $relNote]
+            );
+        }
 
         $dur = (int)((microtime(true) - $start) * 1000);
         return MLHelper::recordTrained(

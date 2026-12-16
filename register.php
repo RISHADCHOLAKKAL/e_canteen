@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 
-if (is_logged_in()) {
+if (is_logged_in() && !is_guest()) {
     header('Location: ' . app_url('menu.php'));
     exit;
 }

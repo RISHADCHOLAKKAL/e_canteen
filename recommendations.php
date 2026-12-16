@@ -10,20 +10,20 @@ $seasonalPicks = [];
 
 if ($recModel && (int)$recModel['is_enabled'] === 1 && $recModel['status'] === 'ready') {
     $personalPicks = db_fetch_all(
-        "SELECT ar.score, ar.reason, ar.rec_type, f.*, c.name AS category_name
-         FROM ai_recommendations ar
+        "SELECT ar.score, ar.note AS reason, ar.sub_type AS rec_type, f.*, c.name AS category_name
+         FROM ai_insights ar
          JOIN food_items f ON f.id = ar.food_item_id
          JOIN categories c ON c.id = f.category_id
-         WHERE ar.user_id = ? AND ar.rec_type IN ('collaborative','content_based') AND f.is_available = 1 AND f.stock_qty > 0
+         WHERE ar.insight_type = 'recommendation' AND ar.user_id = ? AND ar.sub_type IN ('collaborative','content_based') AND f.is_available = 1 AND f.stock_qty > 0
          ORDER BY ar.score DESC LIMIT 4",
         [$uid]
     );
     $seasonalPicks = db_fetch_all(
-        "SELECT ar.score, ar.reason, ar.rec_type, f.*, c.name AS category_name
-         FROM ai_recommendations ar
+        "SELECT ar.score, ar.note AS reason, ar.sub_type AS rec_type, f.*, c.name AS category_name
+         FROM ai_insights ar
          JOIN food_items f ON f.id = ar.food_item_id
          JOIN categories c ON c.id = f.category_id
-         WHERE ar.user_id = ? AND ar.rec_type = 'seasonal' AND f.is_available = 1 AND f.stock_qty > 0
+         WHERE ar.insight_type = 'recommendation' AND ar.user_id = ? AND ar.sub_type = 'seasonal' AND f.is_available = 1 AND f.stock_qty > 0
          ORDER BY ar.score DESC LIMIT 4",
         [$uid]
     );

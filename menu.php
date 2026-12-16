@@ -27,6 +27,7 @@ $selectableTables = $isTableService ? TableService::getCustomerSelectableTables(
 // Redirect kitchen/admin if they only want menu? Actually let's allow them to preview storefront too!
 $userId = current_user_id();
 $isStudentStaff = is_student_or_staff();
+$isGuest = is_guest();
 $roleLabel = match (current_user_type()) {
     'student' => 'Student',
     'staff'   => 'Staff',
@@ -79,7 +80,7 @@ require_once __DIR__ . '/includes/header.php';
           </span>
         <?php else: ?>
           <span class="badge rounded-pill px-3 py-2" style="background:var(--ec-amber-soft); color:var(--ec-espresso); border:1px solid #FFCC80;">
-            Guest Mode: Normal Prices
+            Guest Mode (Browse Only): Sign in or register to order
           </span>
         <?php endif; ?>
       </div>
@@ -94,6 +95,9 @@ require_once __DIR__ . '/includes/header.php';
         <a href="<?= e(app_url('history.php')) ?>" class="btn btn-outline-espresso btn-sm">
           <i class="bi bi-clock-history"></i> Reorder
         </a>
+      <?php elseif ($isGuest): ?>
+        <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-espresso btn-sm">Sign In</a>
+        <a href="<?= e(app_url('logout.php?next=register')) ?>" class="btn btn-canteen btn-sm">Register</a>
       <?php endif; ?>
     </div>
   </div>
@@ -232,6 +236,8 @@ require_once __DIR__ . '/includes/header.php';
           <?php endif; ?>
           <?php if ($spSoldOut): ?>
             <span class="badge bg-secondary px-3 py-2 rounded-pill">Sold out</span>
+          <?php elseif ($isGuest): ?>
+            <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-outline-espresso btn-sm rounded-pill">Sign in to Order</a>
           <?php else: ?>
             <div class="ec-qty-stepper">
               <button type="button" class="ec-qty-btn" onclick="ECCart.update(<?= (int)$todaysSpecial['id'] ?>, -1)">-</button>
@@ -273,7 +279,11 @@ require_once __DIR__ . '/includes/header.php';
                 <span class="ec-price-now me-2"><?= e(money($combo['combo_price'])) ?></span>
                 <span class="badge rounded-pill ec-badge-terracotta">Save <?= e(money($combo['discount_amount'])) ?></span>
               </div>
-              <button type="button" class="btn btn-canteen btn-sm px-3" onclick="ECCart.addCombo(<?= (int)$combo['id'] ?>)">ADD</button>
+              <?php if ($isGuest): ?>
+                <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-outline-espresso btn-sm px-3">Sign in</a>
+              <?php else: ?>
+                <button type="button" class="btn btn-canteen btn-sm px-3" onclick="ECCart.addCombo(<?= (int)$combo['id'] ?>)">ADD</button>
+              <?php endif; ?>
             </div>
           </div>
         </div>
@@ -345,6 +355,8 @@ require_once __DIR__ . '/includes/header.php';
 
               <?php if ($soldOut): ?>
                 <span class="badge bg-secondary px-3 py-2 rounded-pill">Sold out</span>
+              <?php elseif ($isGuest): ?>
+                <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-outline-espresso btn-sm rounded-pill px-3">Sign in to Order</a>
               <?php else: ?>
                 <div class="ec-qty-stepper">
                   <button type="button" class="ec-qty-btn" onclick="ECCart.update(<?= (int)$item['id'] ?>, -1)">-</button>
@@ -400,10 +412,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const res = await EC.api('api/menu_api.php?' + params.toString());
     if (!res.ok) return;
-    renderMenuGrid(res.items, res.is_student_staff);
+    renderMenuGrid(res.items, res.is_student_staff, !!res.is_guest);
   }
 
-  function renderMenuGrid(items, isStudentStaff) {
+  function renderMenuGrid(items, isStudentStaff, isGuest = false) {
     countLabel.textContent = items.length + ' item' + (items.length === 1 ? '' : 's');
     if (!items.length) {
       grid.innerHTML = '';
@@ -424,11 +436,13 @@ document.addEventListener('DOMContentLoaded', () => {
         : '';
       const actionHtml = it.sold_out
         ? `<span class="badge bg-secondary px-3 py-2 rounded-pill">Sold out</span>`
-        : `<div class="ec-qty-stepper">
-             <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, -1)">-</button>
-             <span class="ec-qty-val" data-qty-for="${it.id}">${cartMap[String(it.id)] || 0}</span>
-             <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, 1)">+</button>
-           </div>`;
+        : (isGuest
+            ? `<a href="${EC.url('logout.php?next=login')}" class="btn btn-outline-espresso btn-sm rounded-pill px-3">Sign in to Order</a>`
+            : `<div class="ec-qty-stepper">
+                 <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, -1)">-</button>
+                 <span class="ec-qty-val" data-qty-for="${it.id}">${cartMap[String(it.id)] || 0}</span>
+                 <button type="button" class="ec-qty-btn" onclick="ECCart.update(${it.id}, 1)">+</button>
+               </div>`);
 
       return `<div class="col">
         <div class="ec-food-card">

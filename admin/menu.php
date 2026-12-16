@@ -6,6 +6,10 @@ require_role(['admin']);
 $foods = db_fetch_all(
     "SELECT f.*, c.name AS category_name FROM food_items f JOIN categories c ON c.id=f.category_id ORDER BY f.is_todays_special DESC, f.name ASC"
 );
+$foodsById = [];
+foreach ($foods as $f) {
+    $foodsById[(int)$f['id']] = $f;
+}
 $categories = db_fetch_all("SELECT * FROM categories ORDER BY display_order ASC, name ASC");
 $ingredients = db_fetch_all("SELECT id, name, unit FROM ingredients ORDER BY name ASC");
 $recipes = [];
@@ -46,8 +50,8 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
             <td><?= (int)$f['is_todays_special'] ? '<span class="badge rounded-pill text-bg-warning">TODAY</span>' : '-' ?></td>
             <td>
               <div class="d-flex gap-1">
-                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick='openEditFood(<?= json_encode($f) ?>)'>Edit</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="openRecipeModal(<?= (int)$f['id'] ?>, '<?= e($f['name']) ?>')" title="Ingredients">Recipe</button>
+                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="openEditFood(<?= (int)$f['id'] ?>)">Edit</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="openRecipeModal(<?= (int)$f['id'] ?>)" title="Ingredients">Recipe</button>
                 <button type="button" class="btn btn-sm btn-danger rounded-pill px-3" onclick="deleteFood(<?= (int)$f['id'] ?>)">Delete</button>
               </div>
             </td>
@@ -131,18 +135,27 @@ require_once __DIR__ . '/../includes/admin_sidebar.php';
 </div>
 
 <script>
-const recipesMap = <?= json_encode($recipes) ?>;
-const foodModal = new bootstrap.Modal(document.getElementById('foodModal'));
+const foodsMap = <?= json_encode($foodsById, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const recipesMap = <?= json_encode($recipes, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+function getModal(id) {
+  return bootstrap.Modal.getOrCreateInstance(document.getElementById(id));
+}
 
 function openAddFood() {
   document.getElementById('foodModalTitle').textContent = 'Add New Menu Item';
   document.getElementById('foodForm').reset();
   document.getElementById('fId').value = 0;
   document.getElementById('fAvail').checked = true;
-  foodModal.show();
+  getModal('foodModal').show();
 }
 
-function openEditFood(f) {
+function openEditFood(foodOrId) {
+  const f = (typeof foodOrId === 'object' && foodOrId !== null) ? foodOrId : foodsMap[String(foodOrId)];
+  if (!f) {
+    EC.toast('Could not load item details.', 'error');
+    return;
+  }
   document.getElementById('foodModalTitle').textContent = 'Edit ' + f.name;
   document.getElementById('fId').value = f.id;
   document.getElementById('fName').value = f.name;
@@ -158,7 +171,7 @@ function openEditFood(f) {
   document.getElementById('fAvail').checked = Number(f.is_available) === 1;
   document.getElementById('fSpec').checked = Number(f.is_todays_special) === 1;
   document.getElementById('fBest').checked = Number(f.is_bestseller) === 1;
-  foodModal.show();
+  getModal('foodModal').show();
 }
 
 document.getElementById('foodForm').addEventListener('submit', async (e) => {
@@ -186,13 +199,14 @@ document.getElementById('addCategoryForm').addEventListener('submit', async (e) 
 });
 
 function openRecipeModal(foodId, name) {
+  const f = foodsMap[String(foodId)];
   document.getElementById('recFoodId').value = foodId;
-  document.getElementById('recFoodName').textContent = name;
+  document.getElementById('recFoodName').textContent = name || (f ? f.name : '');
   const list = recipesMap[foodId] || [];
   document.getElementById('recCurrentList').innerHTML = list.length
     ? list.map(r => `<span class="badge text-bg-light border me-1 mb-1">${EC.escapeHtml(r.ing_name)}: ${r.quantity_required}${EC.escapeHtml(r.unit)}</span>`).join('')
     : '<span class="text-muted">No ingredients mapped yet.</span>';
-  new bootstrap.Modal(document.getElementById('recipeModal')).show();
+  getModal('recipeModal').show();
 }
 
 document.getElementById('recipeForm').addEventListener('submit', async (e) => {

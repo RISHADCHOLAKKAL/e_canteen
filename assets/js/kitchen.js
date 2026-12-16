@@ -44,6 +44,7 @@ window.ECKitchen = {
     this.knownNewIds = currentNewIds;
 
     this.renderStats(res.stats, res.active_service_mode);
+    this.renderTables(res.active_service_mode, res.tables || []);
     this.renderNewOrders(res.new_orders);
     this.renderPreparing(res.preparing_orders);
     this.renderReady(res.ready_orders);
@@ -59,6 +60,81 @@ window.ECKitchen = {
     box.innerHTML = `<strong>New order ${EC.escapeHtml(o.order_code)}</strong><div class="small">${itemCount} items | ${EC.money(o.total_amount)}</div>`;
     box.classList.remove('d-none');
     setTimeout(() => box.classList.add('d-none'), 7000);
+  },
+
+  renderTables(mode, tables) {
+    const panel = document.getElementById('kitchenTablesPanel');
+    const grid = document.getElementById('kitchenTablesGrid');
+    const summary = document.getElementById('kitchenTablesSummary');
+    if (!panel || !grid) return;
+
+    if (mode !== 'table_service') {
+      panel.classList.add('d-none');
+      return;
+    }
+    panel.classList.remove('d-none');
+
+    const activeTables = (tables || []).filter(t => Number(t.is_active) === 1 && t.status !== 'disabled');
+    const freeCnt = activeTables.filter(t => t.status === 'available').length;
+    const occCnt = activeTables.filter(t => t.status === 'occupied').length;
+
+    if (summary) {
+      summary.innerHTML = `
+        <span class="badge rounded-pill text-bg-success px-3 py-2">Free: ${freeCnt}</span>
+        <span class="badge rounded-pill text-bg-danger px-3 py-2">Occupied: ${occCnt}</span>
+      `;
+    }
+
+    if (!tables || !tables.length) {
+      grid.innerHTML = '<div class="col-12 small text-muted">No tables configured.</div>';
+      return;
+    }
+
+    grid.innerHTML = tables.map(t => {
+      const isDisabled = Number(t.is_active) !== 1 || t.status === 'disabled';
+      const isOcc = !isDisabled && t.status === 'occupied';
+      const pending = Number(t.pending_count || 0);
+      const activeOrders = t.active_orders || [];
+      const servedToday = t.completed_today_orders || [];
+
+      let borderStyle = 'border-color:#A5D6A7!important; background:#F4FBF5;';
+      let badgeHtml = '<span class="badge text-bg-success">FREE</span>';
+      let infoHtml = `<div class="small text-muted">${t.capacity} seats · Available</div>`;
+      let btnHtml = '';
+
+      if (isDisabled) {
+        borderStyle = 'border-color:#CFD8DC!important; background:#F5F5F5; opacity:0.65;';
+        badgeHtml = '<span class="badge text-bg-secondary">DISABLED</span>';
+        infoHtml = `<div class="small text-muted">${t.capacity} seats</div>`;
+      } else if (isOcc) {
+        borderStyle = 'border-color:#EF9A9A!important; background:#FFF5F5;';
+        badgeHtml = '<span class="badge text-bg-danger">OCCUPIED</span>';
+        if (pending > 0) {
+          const codes = activeOrders.map(o => EC.escapeHtml(o.order_code)).join(', ');
+          infoHtml = `<div class="small fw-semibold text-danger">Active: ${codes}</div>`;
+          btnHtml = `<span class="badge bg-light text-dark border w-100 py-2 mt-2">Serving in progress</span>`;
+        } else {
+          const lastCust = servedToday[0] ? `${EC.escapeHtml(servedToday[0].order_code)} (${EC.escapeHtml(servedToday[0].customer_name)})` : 'Customer dining';
+          infoHtml = `<div class="small text-muted text-truncate" title="${lastCust}">${lastCust} · Plates to clear</div>`;
+          btnHtml = `<button type="button" class="btn btn-sm btn-success w-100 rounded-3 mt-2 fw-semibold" onclick="ECKitchen.freeTable(${t.id}, '${EC.escapeHtml(t.table_number)}')">
+            <i class="bi bi-check2-circle me-1"></i>Seat Empty / Clean
+          </button>`;
+        }
+      }
+
+      return `<div class="col">
+        <div class="p-2 px-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style="${borderStyle}">
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong style="color:var(--ec-espresso);">${EC.escapeHtml(t.table_number)}</strong>
+              ${badgeHtml}
+            </div>
+            ${infoHtml}
+          </div>
+          ${btnHtml}
+        </div>
+      </div>`;
+    }).join('');
   },
 
   renderStats(s, mode) {
@@ -257,9 +333,21 @@ window.ECKitchen = {
       body: { order_id: orderId }
     });
     if (res.ok) {
-      EC.toast(`Order served to Table ${tableNum}! Table status updated.`, 'success');
+      EC.toast(`Order served to Table ${tableNum}! Mark the table empty once customer leaves & plates are cleared.`, 'success');
       this.poll();
     } else EC.toast(res.error || 'Failed', 'error');
+  },
+
+  async freeTable(tableId, tableNum) {
+    if (!confirm(`Confirm Table ${tableNum} is cleaned and customer has left?\n\nThis will mark ${tableNum} as FREE for new orders.`)) return;
+    const res = await EC.api('api/kitchen_api.php?action=free_table', {
+      method: 'POST',
+      body: { table_id: tableId }
+    });
+    if (res.ok) {
+      EC.toast(`Table ${tableNum} is now FREE / available!`, 'success');
+      this.poll();
+    } else EC.toast(res.error || 'Could not free table', 'error');
   },
 
   async handedOver(orderId, expectedToken) {

@@ -62,15 +62,18 @@ if ($action === 'board') {
     $staffWorkload = db_fetch_all(
         "SELECT u.name, COUNT(o.id) AS active_count
          FROM users u
-         JOIN roles r ON r.id = u.role_id
          LEFT JOIN orders o ON o.kitchen_staff_id = u.id AND o.order_status IN ('accepted','preparing','ready')
-         WHERE r.slug = 'kitchen' AND u.is_active = 1
+         WHERE u.role_slug = 'kitchen' AND u.is_active = 1
          GROUP BY u.id, u.name"
     );
 
+    $serviceMode = TableService::getServiceMode();
+    $tables = $serviceMode === 'table_service' ? TableService::listTablesWithOrders() : [];
+
     json_response([
         'ok' => true,
-        'active_service_mode' => TableService::getServiceMode(),
+        'active_service_mode' => $serviceMode,
+        'tables' => $tables,
         'new_orders' => $newOrders,
         'preparing_orders' => $preparingOrders,
         'ready_orders' => $readyOrders,
@@ -118,6 +121,12 @@ if ($action === 'mark_ready') {
 if ($action === 'handed_over') {
     $token = isset($data['token']) ? trim((string)$data['token']) : null;
     $res = OrderService::kitchenMarkCollected($orderId, $staffId, $token);
+    json_response($res, $res['ok'] ? 200 : 400);
+}
+
+if ($action === 'free_table') {
+    $tableId = (int)($data['table_id'] ?? 0);
+    $res = TableService::freeTableByKitchen($tableId, $staffId);
     json_response($res, $res['ok'] ? 200 : 400);
 }
 

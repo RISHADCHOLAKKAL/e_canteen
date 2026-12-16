@@ -4,10 +4,16 @@ require_once __DIR__ . '/../services/NotificationService.php';
 require_role(['admin']);
 
 $users = db_fetch_all(
-    "SELECT u.*, r.name AS role_name,
+    "SELECT u.*,
+            CASE u.role_slug
+                WHEN 'admin' THEN 'Administrator'
+                WHEN 'kitchen' THEN 'Kitchen Staff'
+                WHEN 'guest' THEN 'Guest'
+                ELSE 'Student / Staff'
+            END AS role_name,
             (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS orders_count
-     FROM users u JOIN roles r ON r.id = u.role_id
-     ORDER BY u.role_id DESC, u.created_at DESC"
+     FROM users u
+     ORDER BY FIELD(u.role_slug, 'admin','kitchen','student_staff','guest'), u.created_at DESC"
 );
 $guestSessions = db_fetch_all(
     "SELECT guest_name, COUNT(*) AS orders_count, SUM(total_amount) AS total_spent, MAX(created_at) AS last_order

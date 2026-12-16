@@ -25,10 +25,10 @@ $log = [];
 
 // 1. Auto-sync Today's Special from Weekly Menu if no special is currently set
 $dayName = date('l');
-$wm = db_fetch_one("SELECT special_food_id FROM weekly_menu WHERE day_of_week = ?", [$dayName]);
-if ($wm) {
+$wm = db_fetch_one("SELECT setting_value AS special_food_id FROM system_settings WHERE setting_key = ?", ['weekly_' . $dayName]);
+if ($wm && (int)$wm['special_food_id'] > 0) {
     db_execute("UPDATE food_items SET is_todays_special = 0");
-    db_execute("UPDATE food_items SET is_todays_special = 1 WHERE id = ?", [$wm['special_food_id']]);
+    db_execute("UPDATE food_items SET is_todays_special = 1 WHERE id = ?", [(int)$wm['special_food_id']]);
     $log['weekly_special'] = 'Synced from ' . $dayName;
 }
 

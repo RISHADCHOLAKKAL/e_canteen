@@ -5,10 +5,12 @@ window.ECCart = {
   state: { cart: {}, total_qty: 0, total_amount: 0 },
 
   async init() {
+    if (window.EC_ROLE === 'guest') return;
     await this.refresh();
   },
 
   async refresh() {
+    if (window.EC_ROLE === 'guest') return { ok: true, empty: true, cart: {}, total_qty: 0, total_amount: 0 };
     const res = await EC.api('api/cart_api.php?action=get');
     if (res.ok) {
       this.applyState(res);
@@ -17,6 +19,11 @@ window.ECCart = {
   },
 
   async update(foodId, delta, setQty = null) {
+    if (window.EC_ROLE === 'guest') {
+      EC.toast('Please sign in or register to order items.', 'warning');
+      setTimeout(() => { window.location.href = EC.url('logout.php?next=login'); }, 900);
+      return;
+    }
     const payload = { food_item_id: Number(foodId) };
     if (setQty !== null) payload.quantity = Number(setQty);
     else payload.delta = Number(delta);
@@ -32,6 +39,11 @@ window.ECCart = {
   },
 
   async addCombo(comboId) {
+    if (window.EC_ROLE === 'guest') {
+      EC.toast('Please sign in or register to order combos.', 'warning');
+      setTimeout(() => { window.location.href = EC.url('logout.php?next=login'); }, 900);
+      return;
+    }
     const res = await EC.api('api/cart_api.php?action=add_combo', {
       method: 'POST',
       body: { combo_id: Number(comboId) }

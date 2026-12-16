@@ -4,7 +4,7 @@ require_role(['student_staff', 'guest', 'admin', 'kitchen']);
 
 $uid = current_user_id();
 $myOrders = $uid ? db_fetch_all("SELECT id, order_code FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 15", [$uid]) : [];
-$myComplaints = $uid ? db_fetch_all("SELECT * FROM complaints WHERE user_id = ? ORDER BY created_at DESC LIMIT 10", [$uid]) : [];
+$myComplaints = $uid ? db_fetch_all("SELECT * FROM complaints WHERE user_id = ? AND entry_type = 'complaint' ORDER BY created_at DESC LIMIT 10", [$uid]) : [];
 
 $pageTitle = 'Complaints, Feedback & Support';
 $activeNav = 'support';

@@ -75,7 +75,7 @@ class RecommendationEngine {
         // Evaluate Precision@3 & Recall@3 using leave-last-order-out on historical orders
         $tp = 0; $fp = 0; $fn = 0; $tn = 0;
         $users = db_fetch_all(
-            "SELECT id, dietary_preference FROM users WHERE role_id = 1 AND is_active = 1"
+            "SELECT id, dietary_preference FROM users WHERE role_slug = 'student_staff' AND is_active = 1"
         );
         foreach ($users as $usr) {
             $uid = (int)$usr['id'];
@@ -111,7 +111,7 @@ class RecommendationEngine {
         foreach ($foods as $f) $foodById[(int)$f['id']] = $f;
         $season = get_setting('current_season', 'winter');
 
-        db_execute("DELETE FROM ai_recommendations");
+        db_execute("DELETE FROM ai_insights WHERE insight_type = 'recommendation'");
         foreach ($users as $usr) {
             $uid = (int)$usr['id'];
             $hist = $userItem[$uid] ?? [];
@@ -155,8 +155,8 @@ class RecommendationEngine {
                 if ($sc <= 0) continue;
                 $reason = isset($hist[$fid]) ? 'Frequently ordered by you' : 'Liked by students with similar taste';
                 db_execute(
-                    "INSERT INTO ai_recommendations (user_id, food_item_id, rec_type, score, reason) VALUES (?, ?, 'collaborative', ?, ?)",
-                    [$uid, $fid, $sc, $reason]
+                    "INSERT INTO ai_insights (insight_type, model_id, user_id, food_item_id, sub_type, score, note) VALUES ('recommendation', ?, ?, ?, 'collaborative', ?, ?)",
+                    [$modelId, $uid, $fid, $sc, $reason]
                 );
             }
 
@@ -168,8 +168,8 @@ class RecommendationEngine {
                     ? ('Seasonal pick for ' . ucfirst($season))
                     : ('Matches your ' . $f['cat_name'] . ' preference');
                 db_execute(
-                    "INSERT INTO ai_recommendations (user_id, food_item_id, rec_type, score, reason) VALUES (?, ?, ?, ?, ?)",
-                    [$uid, $fid, $type, $sc, $reason]
+                    "INSERT INTO ai_insights (insight_type, model_id, user_id, food_item_id, sub_type, score, note) VALUES ('recommendation', ?, ?, ?, ?, ?, ?)",
+                    [$modelId, $uid, $fid, $type, $sc, $reason]
                 );
             }
         }

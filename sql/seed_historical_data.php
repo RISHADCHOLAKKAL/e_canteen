@@ -101,12 +101,21 @@ try {
             $readyTs = date('Y-m-d H:i:s', strtotime($acceptTs) + ($actualPrep * 60));
             $collTs = date('Y-m-d H:i:s', strtotime($readyTs) + 120);
 
+            $payMethod = $methods[array_rand($methods)];
+            $txRef = 'DEMO-SEED-' . ($orderSeq);
+            $histJson = json_encode([
+                ['from_status' => null, 'to_status' => 'pending', 'changed_by' => $uid, 'note' => 'Order created', 'created_at' => $createdAt],
+                ['from_status' => 'pending', 'to_status' => $ordStatus, 'changed_by' => $kStaff, 'note' => $isFail ? 'Demo payment failed' : 'Seeded order', 'created_at' => $collTs],
+            ]);
+
             $pdo->prepare(
-                "INSERT INTO orders (order_code, user_id, guest_name, customer_role, subtotal_normal, role_discount_amount, total_amount, payment_status, order_status, collection_token, estimated_prep_min, actual_prep_min, prep_queue_depth, prep_staff_count, kitchen_staff_id, accepted_at, preparing_at, ready_at, collected_at, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, ?)"
+                "INSERT INTO orders (order_code, user_id, guest_name, customer_role, subtotal_normal, role_discount_amount, total_amount, payment_status, payment_method, is_demo_mode, transaction_ref, paid_at, order_status, service_status, status_history_json, collection_token, estimated_prep_min, actual_prep_min, prep_queue_depth, prep_staff_count, kitchen_staff_id, accepted_at, preparing_at, ready_at, collected_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, ?)"
             )->execute([
                 $orderCode, $uid, $gName, $cRole, $subNorm, $roleDisc, $totalAmt,
-                $payStatus, $ordStatus, $tok, $estPrep, $actualPrep, $qDepth, $kStaff,
+                $payStatus, $payMethod, $txRef, $isFail ? null : $createdAt,
+                $ordStatus, $ordStatus === 'collected' ? 'collected' : 'cancelled', $histJson,
+                $tok, $estPrep, $actualPrep, $qDepth, $kStaff,
                 $acceptTs, $acceptTs, $readyTs, $collTs, $createdAt
             ]);
             $oid = (int)$pdo->lastInsertId();
@@ -124,15 +133,9 @@ try {
                     $dailySoldByFood[$fid] = ($dailySoldByFood[$fid] ?? 0) + $qty;
                 }
             }
-
-            $txRef = 'DEMO-SEED-' . $oid;
-            $pdo->prepare(
-                "INSERT INTO payments (order_id, user_id, payment_method, is_demo_mode, amount, status, transaction_ref, paid_at, created_at)
-                 VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)"
-            )->execute([$oid, $uid, $methods[array_rand($methods)], $totalAmt, $isFail ? 'failed' : 'success', $txRef, $createdAt, $createdAt]);
         }
 
-        // Record realistic daily wastage for top tracked foods
+        // Record realistic daily wastage in unified inventory_transactions
         foreach ([1, 2, 4, 5, 6, 12] as $wfid) {
             $sold = $dailySoldByFood[$wfid] ?? 0;
             $extraBuffer = in_array($wfid, [12, 6], true) ? mt_rand(2, 5) : mt_rand(0, 2);
@@ -141,10 +144,10 @@ try {
             $pct = $prep > 0 ? round(($unsold / $prep) * 100, 2) : 0.0;
             $loss = round($unsold * (float)$foodById[$wfid]['student_price'], 2);
             $pdo->prepare(
-                "INSERT INTO wastage_records (record_date, food_item_id, prepared_qty, sold_qty, unsold_qty, wastage_pct, estimated_loss, reason)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'End of day unsold')
-                 ON DUPLICATE KEY UPDATE prepared_qty=VALUES(prepared_qty), sold_qty=VALUES(sold_qty), unsold_qty=VALUES(unsold_qty), wastage_pct=VALUES(wastage_pct), estimated_loss=VALUES(estimated_loss)"
-            )->execute([$dateStr, $wfid, $prep, $sold, $unsold, $pct, $loss]);
+                "INSERT INTO inventory_transactions (food_item_id, record_date, transaction_type, quantity_change, balance_after, prepared_qty, sold_qty, unsold_qty, wastage_pct, estimated_loss, reference_type, notes)
+                 VALUES (?, ?, 'daily_wastage', ?, 0, ?, ?, ?, ?, ?, 'wastage', 'End of day unsold')
+                 ON DUPLICATE KEY UPDATE prepared_qty=VALUES(prepared_qty), sold_qty=VALUES(sold_qty), unsold_qty=VALUES(unsold_qty), wastage_pct=VALUES(wastage_pct), estimated_loss=VALUES(estimated_loss), quantity_change=VALUES(quantity_change)"
+            )->execute([$wfid, $dateStr, -$unsold, $prep, $sold, $unsold, $pct, $loss]);
         }
     }
 
@@ -162,11 +165,13 @@ try {
             $subR += ($lo['role'] === 'guest' ? (float)$f['normal_price'] : (float)$f['student_price']) * $q;
         }
         $pdo->prepare(
-            "INSERT INTO orders (order_code, user_id, guest_name, customer_role, subtotal_normal, role_discount_amount, total_amount, payment_status, order_status, collection_token, estimated_prep_min, kitchen_staff_id, accepted_at, preparing_at, ready_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?, 5, ?, ?, ?, ?, NOW())"
+            "INSERT INTO orders (order_code, user_id, guest_name, customer_role, subtotal_normal, role_discount_amount, total_amount, payment_status, payment_method, is_demo_mode, transaction_ref, paid_at, order_status, service_status, collection_token, estimated_prep_min, kitchen_staff_id, accepted_at, preparing_at, ready_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'paid', 'upi_demo', 1, ?, NOW(), ?, ?, ?, 5, ?, ?, ?, ?, NOW())"
         )->execute([
             $lo['code'], $lo['uid'], $lo['guest'], $lo['role'], $subN, round($subN - $subR, 2), round($subR, 2),
-            $lo['status'], $lo['tok'], $lo['status'] !== 'confirmed' ? 2 : null,
+            'DEMO-LIVE-' . $lo['code'],
+            $lo['status'], $lo['status'] === 'confirmed' ? 'pending' : $lo['status'],
+            $lo['tok'], $lo['status'] !== 'confirmed' ? 2 : null,
             $lo['status'] !== 'confirmed' ? date('Y-m-d H:i:s', strtotime('-4 min')) : null,
             $lo['status'] !== 'confirmed' ? date('Y-m-d H:i:s', strtotime('-4 min')) : null,
             $lo['status'] === 'ready' ? date('Y-m-d H:i:s', strtotime('-1 min')) : null
@@ -178,12 +183,10 @@ try {
             $pdo->prepare("INSERT INTO order_items (order_id, food_item_id, item_name, quantity, original_unit_price, discount_unit_price, final_unit_price, line_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
                 ->execute([$oid, $fid, $f['name'], $q, $f['normal_price'], $uD, $uD, round($uD * $q, 2)]);
         }
-        $pdo->prepare("INSERT INTO payments (order_id, user_id, payment_method, is_demo_mode, amount, status, transaction_ref, paid_at) VALUES (?, ?, 'upi_demo', 1, ?, 'success', ?, NOW())")
-            ->execute([$oid, $lo['uid'], round($subR, 2), 'DEMO-LIVE-' . $oid]);
     }
 
-    // Seed sample reviews & feedback
-    $pdo->prepare("INSERT INTO reviews (user_id, food_item_id, rating, comment) VALUES (6, 2, 5, 'Crispy masala dosa with fresh coconut chutney!'), (7, 1, 5, 'Wholesome campus Veg Meals at great staff pricing.')")
+    // Seed sample reviews & feedback into unified complaints table
+    $pdo->prepare("INSERT INTO complaints (entry_type, user_id, food_item_id, category, subject, description, rating, is_approved, status) VALUES ('review', 6, 2, 'food_quality', 'Dish Review', 'Crispy masala dosa with fresh coconut chutney!', 5, 1, 'resolved'), ('review', 7, 1, 'food_quality', 'Dish Review', 'Wholesome campus Veg Meals at great staff pricing.', 5, 1, 'resolved')")
         ->execute();
     $pdo->prepare("INSERT INTO complaints (entry_type, user_id, category, subject, description, rating, status) VALUES ('feedback', 6, 'service', 'Quality 5/5 · Speed 5/5 · Hygiene 5/5', 'Live token tracking saves so much break time!', 5, 'resolved')")
         ->execute();

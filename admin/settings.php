@@ -10,7 +10,14 @@ $settings = [];
 foreach (db_fetch_all("SELECT * FROM system_settings") as $r) {
     $settings[$r['setting_key']] = $r['setting_value'];
 }
-$auditLogs = db_fetch_all("SELECT a.*, u.name AS user_name FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 30");
+$auditLogs = db_fetch_all(
+    "SELECT n.id, n.user_id, n.target_role AS role_slug, n.title AS action, n.entity_type, n.entity_id,
+            n.message AS details, n.ip_address, n.created_at, u.name AS user_name
+     FROM notifications n
+     LEFT JOIN users u ON u.id = n.user_id
+     WHERE n.record_kind = 'audit'
+     ORDER BY n.created_at DESC LIMIT 30"
+);
 
 $pageTitle = 'Settings & Audit Logs';
 $adminActive = 'settings';

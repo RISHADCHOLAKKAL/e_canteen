@@ -68,7 +68,7 @@ class MarketBasketAnalyzer {
         $foodMap = [];
         foreach ($foods as $f) $foodMap[(int)$f['id']] = $f;
 
-        // Upsert top rules into market_basket_rules without overwriting already-approved/rejected decisions
+        // Upsert top rules into ai_insights (insight_type = 'market_basket') without overwriting already-approved/rejected decisions
         $topRules = array_slice($fullRules, 0, 10);
         foreach ($topRules as $rule) {
             $a = $rule['a'];
@@ -79,17 +79,17 @@ class MarketBasketAnalyzer {
             $disc = max(3.0, min(15.0, round($origSum * 0.12)));
             $comboPrice = max(5.0, round($origSum - $disc, 2));
 
-            $existing = db_fetch_one("SELECT id, admin_status FROM market_basket_rules WHERE antecedent_food_id = ? AND consequent_food_id = ?", [$a, $b]);
+            $existing = db_fetch_one("SELECT id, admin_status FROM ai_insights WHERE insight_type = 'market_basket' AND food_item_id = ? AND related_food_id = ?", [$a, $b]);
             if ($existing) {
                 db_execute(
-                    "UPDATE market_basket_rules SET pair_count=?, support=?, confidence=?, lift=?, suggested_combo_price=?, suggested_discount=? WHERE id=?",
-                    [$rule['pair_count'], $rule['support'], $rule['confidence'], $rule['lift'], $comboPrice, $disc, $existing['id']]
+                    "UPDATE ai_insights SET model_id=?, pair_count=?, support=?, confidence=?, lift=?, suggested_combo_price=?, suggested_discount=? WHERE id=?",
+                    [$modelId, $rule['pair_count'], $rule['support'], $rule['confidence'], $rule['lift'], $comboPrice, $disc, $existing['id']]
                 );
             } else {
                 db_execute(
-                    "INSERT INTO market_basket_rules (antecedent_food_id, consequent_food_id, pair_count, support, confidence, lift, suggested_combo_price, suggested_discount, admin_status)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
-                    [$a, $b, $rule['pair_count'], $rule['support'], $rule['confidence'], $rule['lift'], $comboPrice, $disc]
+                    "INSERT INTO ai_insights (insight_type, model_id, food_item_id, related_food_id, pair_count, support, confidence, lift, suggested_combo_price, suggested_discount, admin_status)
+                     VALUES ('market_basket', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+                    [$modelId, $a, $b, $rule['pair_count'], $rule['support'], $rule['confidence'], $rule['lift'], $comboPrice, $disc]
                 );
             }
         }

@@ -22,7 +22,7 @@ if (is_student_or_staff() && $order['user_id'] !== null && (int)$order['user_id'
 }
 
 $items = db_fetch_all("SELECT * FROM order_items WHERE order_id = ?", [$orderId]);
-$payment = db_fetch_one("SELECT * FROM payments WHERE order_id = ?", [$orderId]);
+$payment = $order;
 $customerName = $order['guest_name'] ?: (db_fetch_one("SELECT name FROM users WHERE id = ?", [$order['user_id']])['name'] ?? 'Customer');
 $trackUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . app_url('order_status.php?order_id=' . $orderId);
 

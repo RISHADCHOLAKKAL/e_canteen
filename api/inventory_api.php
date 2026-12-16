@@ -70,10 +70,10 @@ if ($action === 'record_wastage') {
     $loss = round($unsold * (float)$food['student_price'], 2);
 
     db_execute(
-        "INSERT INTO wastage_records (record_date, food_item_id, prepared_qty, sold_qty, unsold_qty, wastage_pct, estimated_loss, reason, recorded_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE prepared_qty=VALUES(prepared_qty), sold_qty=VALUES(sold_qty), unsold_qty=VALUES(unsold_qty), wastage_pct=VALUES(wastage_pct), estimated_loss=VALUES(estimated_loss), reason=VALUES(reason)",
-        [$date, $foodId, $prepared, $sold, $unsold, $pct, $loss, $reason, $uid]
+        "INSERT INTO inventory_transactions (food_item_id, record_date, transaction_type, quantity_change, balance_after, prepared_qty, sold_qty, unsold_qty, wastage_pct, estimated_loss, reference_type, notes, created_by)
+         VALUES (?, ?, 'daily_wastage', ?, 0, ?, ?, ?, ?, ?, 'wastage', ?, ?)
+         ON DUPLICATE KEY UPDATE prepared_qty=VALUES(prepared_qty), sold_qty=VALUES(sold_qty), unsold_qty=VALUES(unsold_qty), wastage_pct=VALUES(wastage_pct), estimated_loss=VALUES(estimated_loss), quantity_change=VALUES(quantity_change), notes=VALUES(notes)",
+        [$foodId, $date, -$unsold, $prepared, $sold, $unsold, $pct, $loss, $reason, $uid]
     );
     audit_log($uid, 'admin', 'record_wastage', 'food_item', $foodId, "Date $date unsold=$unsold");
     json_response(['ok' => true]);

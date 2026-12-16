@@ -3,61 +3,71 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../services/NotificationService.php';
 require_role(['admin']);
 
-$models = db_fetch_all(
-    "SELECT m.*, th.mae, th.rmse, th.r2_score, th.precision_score, th.recall_score, th.f1_score, th.accuracy_pct
-     FROM ml_models m
-     LEFT JOIN ml_training_history th ON th.id = (
-         SELECT id FROM ml_training_history WHERE model_id = m.id AND status = 'success' ORDER BY trained_at DESC LIMIT 1
-     )
-     ORDER BY m.id ASC"
-);
+$models = db_fetch_all("SELECT * FROM ml_models ORDER BY id ASC");
 
 $demandModel = db_fetch_one("SELECT status, is_enabled FROM ml_models WHERE model_key='demand_prediction'");
 $wastageModel = db_fetch_one("SELECT status, is_enabled FROM ml_models WHERE model_key='wastage_prediction'");
 $salesModel = db_fetch_one("SELECT status, is_enabled FROM ml_models WHERE model_key='sales_forecasting'");
 
 $demandForecasts = ($demandModel && $demandModel['status'] === 'ready') ? db_fetch_all(
-    "SELECT df.*, f.name AS food_name FROM demand_forecasts df JOIN food_items f ON f.id=df.food_item_id
-     WHERE df.forecast_date = (SELECT MAX(forecast_date) FROM demand_forecasts)
-     ORDER BY df.pred_tomorrow_qty DESC LIMIT 12"
+    "SELECT df.*, df.pred_qty AS pred_tomorrow_qty, f.name AS food_name
+     FROM ai_insights df JOIN food_items f ON f.id=df.food_item_id
+     WHERE df.insight_type = 'demand_forecast'
+       AND df.forecast_date = (SELECT MAX(forecast_date) FROM ai_insights WHERE insight_type = 'demand_forecast')
+     ORDER BY df.pred_qty DESC LIMIT 12"
 ) : [];
 
 $wastageRisk = ($wastageModel && $wastageModel['status'] === 'ready') ? db_fetch_all(
-    "SELECT df.food_item_id, f.name AS food_name, df.predicted_wastage_pct, df.recommended_prep_qty, df.pred_tomorrow_qty
-     FROM demand_forecasts df JOIN food_items f ON f.id=df.food_item_id
-     WHERE df.forecast_date = (SELECT MAX(forecast_date) FROM demand_forecasts)
+    "SELECT df.food_item_id, f.name AS food_name, df.predicted_wastage_pct, df.recommended_prep_qty, df.pred_qty AS pred_tomorrow_qty
+     FROM ai_insights df JOIN food_items f ON f.id=df.food_item_id
+     WHERE df.insight_type = 'demand_forecast'
+       AND df.forecast_date = (SELECT MAX(forecast_date) FROM ai_insights WHERE insight_type = 'demand_forecast')
      ORDER BY df.predicted_wastage_pct DESC LIMIT 8"
 ) : [];
 
 $salesForecast = ($salesModel && $salesModel['status'] === 'ready') ? db_fetch_one(
-    "SELECT sf.*, f.name AS best_food_name FROM sales_forecasts sf LEFT JOIN food_items f ON f.id=sf.best_selling_food_id
+    "SELECT sf.*, sf.pred_revenue AS pred_tomorrow_revenue, sf.pred_qty AS pred_tomorrow_orders,
+            sf.food_item_id AS best_selling_food_id, f.name AS best_food_name
+     FROM ai_insights sf LEFT JOIN food_items f ON f.id=sf.food_item_id
+     WHERE sf.insight_type = 'sales_forecast'
      ORDER BY sf.forecast_date DESC LIMIT 1"
 ) : null;
 
 $comboSuggestions = db_fetch_all(
     "SELECT mbr.*, f1.name AS ant_name, f2.name AS con_name
-     FROM market_basket_rules mbr
-     JOIN food_items f1 ON f1.id=mbr.antecedent_food_id
-     JOIN food_items f2 ON f2.id=mbr.consequent_food_id
+     FROM ai_insights mbr
+     JOIN food_items f1 ON f1.id=mbr.food_item_id
+     JOIN food_items f2 ON f2.id=mbr.related_food_id
+     WHERE mbr.insight_type = 'market_basket'
      ORDER BY (mbr.admin_status='pending') DESC, mbr.confidence DESC LIMIT 10"
 );
 
-$trainingHistory = db_fetch_all(
-    "SELECT th.*, m.name AS model_name FROM ml_training_history th JOIN ml_models m ON m.id=th.model_id ORDER BY th.trained_at DESC LIMIT 15"
-);
+$trainingHistory = [];
+foreach ($models as $m) {
+    $runs = json_decode($m['training_history_json'] ?? '[]', true);
+    if (!is_array($runs)) continue;
+    foreach ($runs as $run) {
+        $run['model_name'] = $m['name'];
+        $trainingHistory[] = $run;
+    }
+}
+usort($trainingHistory, fn($a, $b) => strcmp((string)($b['trained_at'] ?? ''), (string)($a['trained_at'] ?? '')));
+$trainingHistory = array_slice($trainingHistory, 0, 15);
+
 $predVsActual = db_fetch_all(
     "SELECT DATE_ADD(df.forecast_date, INTERVAL 1 DAY) AS prediction_date,
             f.name AS target_name,
-            df.pred_tomorrow_qty AS predicted_value,
+            df.pred_qty AS predicted_value,
             COALESCE(SUM(oi.quantity), 0) AS actual_value,
-            ABS(df.pred_tomorrow_qty - COALESCE(SUM(oi.quantity), 0)) AS error_abs
-     FROM demand_forecasts df
+            ABS(df.pred_qty - COALESCE(SUM(oi.quantity), 0)) AS error_abs
+     FROM ai_insights df
      JOIN food_items f ON f.id = df.food_item_id
      LEFT JOIN orders o ON DATE(o.created_at) = DATE_ADD(df.forecast_date, INTERVAL 1 DAY)
        AND o.order_status NOT IN ('cancelled','rejected','refunded')
      LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.food_item_id = df.food_item_id
-     WHERE DATE_ADD(df.forecast_date, INTERVAL 1 DAY) < CURDATE()
-     GROUP BY df.id, df.forecast_date, f.name, df.pred_tomorrow_qty
+     WHERE df.insight_type = 'demand_forecast'
+       AND DATE_ADD(df.forecast_date, INTERVAL 1 DAY) < CURDATE()
+     GROUP BY df.id, df.forecast_date, f.name, df.pred_qty
      ORDER BY prediction_date DESC LIMIT 15"
 );
 

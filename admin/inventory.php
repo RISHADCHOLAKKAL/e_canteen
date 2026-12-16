@@ -17,12 +17,14 @@ $transactions = db_fetch_all(
      FROM inventory_transactions t
      JOIN ingredients ing ON ing.id = t.ingredient_id
      LEFT JOIN users u ON u.id = t.created_by
+     WHERE t.ingredient_id IS NOT NULL
      ORDER BY t.created_at DESC LIMIT 30"
 );
 $wastage = db_fetch_all(
-    "SELECT w.*, f.name AS food_name
-     FROM wastage_records w
+    "SELECT w.*, w.notes AS reason, f.name AS food_name
+     FROM inventory_transactions w
      JOIN food_items f ON f.id = w.food_item_id
+     WHERE w.transaction_type = 'daily_wastage'
      ORDER BY w.record_date DESC, w.wastage_pct DESC LIMIT 30"
 );
 $foods = db_fetch_all("SELECT id, name FROM food_items ORDER BY name ASC");

@@ -32,7 +32,8 @@ if ($action === 'status') {
     }
 
     $items = db_fetch_all("SELECT * FROM order_items WHERE order_id = ?", [$order['id']]);
-    $history = db_fetch_all("SELECT * FROM order_status_history WHERE order_id = ? ORDER BY created_at ASC", [$order['id']]);
+    $history = json_decode($order['status_history_json'] ?? '[]', true);
+    if (!is_array($history)) $history = [];
     $tokenRow = !empty($order['collection_token']) ? [
         'token_code' => $order['collection_token'],
         'verified_at' => $order['token_verified_at'] ?? null,
@@ -49,6 +50,9 @@ if ($action === 'status') {
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_response(['ok' => false, 'error' => 'Method not allowed'], 405);
+}
+if (is_guest()) {
+    json_response(['ok' => false, 'auth_required' => true, 'error' => 'Please sign in or register to place or manage orders.'], 403);
 }
 require_api_csrf();
 $data = read_json_input();

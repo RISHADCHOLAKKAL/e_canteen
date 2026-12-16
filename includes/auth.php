@@ -49,9 +49,14 @@ function current_user_record(): ?array {
     $uid = current_user_id();
     if (!$uid) return null;
     return db_fetch_one(
-        "SELECT u.*, r.slug AS role_slug, r.name AS role_name
+        "SELECT u.*,
+                CASE u.role_slug
+                    WHEN 'admin' THEN 'Administrator'
+                    WHEN 'kitchen' THEN 'Kitchen Staff'
+                    WHEN 'guest' THEN 'Guest'
+                    ELSE 'Student / Staff'
+                END AS role_name
          FROM users u
-         JOIN roles r ON r.id = u.role_id
          WHERE u.id = ?",
         [$uid]
     );
@@ -126,7 +131,7 @@ function attempt_credential_login(string $email, string $password, string $expec
     }
 
     $user = db_fetch_one(
-        "SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id = u.role_id WHERE LOWER(u.email) = ? LIMIT 1",
+        "SELECT u.* FROM users u WHERE LOWER(u.email) = ? LIMIT 1",
         [$email]
     );
 
@@ -224,8 +229,8 @@ function register_student_staff(array $data): array {
     $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare(
-            "INSERT INTO users (role_id, user_type, name, email, password_hash, college_id, college_id_verified, phone, department, is_active)
-             VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 1)"
+            "INSERT INTO users (role_slug, user_type, name, email, password_hash, college_id, college_id_verified, phone, department, is_active)
+             VALUES ('student_staff', ?, ?, ?, ?, ?, ?, ?, ?, 1)"
         );
         $stmt->execute([$userType, $name, $email, $hash, $collegeId, $isAutoVerified, $phone ?: null, $dept ?: null]);
         $newId = (int)$pdo->lastInsertId();

@@ -2,7 +2,13 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/services/OrderService.php';
 require_once __DIR__ . '/services/TableService.php';
-require_role(['student_staff', 'guest', 'admin', 'kitchen']);
+if (is_guest()) {
+    unset($_SESSION['auth_role'], $_SESSION['user_type'], $_SESSION['user_name']);
+    flash_set('warning', 'Guest users cannot place orders directly. Please sign in or register to order.');
+    header('Location: ' . app_url('login.php'));
+    exit;
+}
+require_role(['student_staff', 'admin', 'kitchen']);
 
 $serviceMode = TableService::getServiceMode();
 $selectedTable = $serviceMode === 'table_service' ? TableService::getSessionTable() : null;

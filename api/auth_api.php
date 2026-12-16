@@ -12,7 +12,7 @@ $data = read_json_input();
 if ($action === 'forgot_request') {
     $email = strtolower(trim($data['email'] ?? ''));
     $cid = strtoupper(trim($data['college_id'] ?? ''));
-    $user = db_fetch_one("SELECT id, name FROM users WHERE LOWER(email) = ? AND UPPER(college_id) = ? AND role_id = 1", [$email, $cid]);
+    $user = db_fetch_one("SELECT id, name FROM users WHERE LOWER(email) = ? AND UPPER(college_id) = ? AND role_slug = 'student_staff'", [$email, $cid]);
     if (!$user) {
         json_response(['ok' => false, 'error' => 'No matching Student/Staff account found for that email & College ID.'], 404);
     }

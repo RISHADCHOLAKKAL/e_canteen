@@ -24,10 +24,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_review'])) {
         $gName = $uid ? null : current_user_name();
 
         db_execute(
-            "INSERT INTO reviews (user_id, guest_name, food_item_id, rating, comment) VALUES (?, ?, ?, ?, ?)",
-            [$uid, $gName, $foodId, $rating, $comment]
+            "INSERT INTO complaints (entry_type, user_id, guest_name, food_item_id, category, subject, description, rating, is_approved, status)
+             VALUES ('review', ?, ?, ?, 'food_quality', 'Dish Review', ?, ?, 1, 'resolved')",
+            [$uid, $gName, $foodId, $comment, $rating]
         );
-        $avg = db_fetch_one("SELECT AVG(rating) AS a, COUNT(*) AS c FROM reviews WHERE food_item_id = ? AND is_approved = 1", [$foodId]);
+        $avg = db_fetch_one("SELECT AVG(rating) AS a, COUNT(*) AS c FROM complaints WHERE food_item_id = ? AND entry_type = 'review' AND is_approved = 1", [$foodId]);
         db_execute("UPDATE food_items SET avg_rating = ?, rating_count = ? WHERE id = ?", [round((float)$avg['a'], 2), (int)$avg['c'], $foodId]);
         flash_set('success', 'Thank you! Your review has been published.');
         header('Location: ' . app_url('food_detail.php?id=' . $foodId));
@@ -40,9 +41,9 @@ $ingredients = db_fetch_all(
     [$foodId]
 );
 $reviews = db_fetch_all(
-    "SELECT r.*, COALESCE(u.name, r.guest_name, 'Guest') AS author_name
-     FROM reviews r LEFT JOIN users u ON u.id = r.user_id
-     WHERE r.food_item_id = ? AND r.is_approved = 1 ORDER BY r.created_at DESC LIMIT 20",
+    "SELECT r.*, r.description AS comment, COALESCE(u.name, r.guest_name, 'Guest') AS author_name
+     FROM complaints r LEFT JOIN users u ON u.id = r.user_id
+     WHERE r.food_item_id = ? AND r.entry_type = 'review' AND r.is_approved = 1 ORDER BY r.created_at DESC LIMIT 20",
     [$foodId]
 );
 $isStudentStaff = is_student_or_staff();
@@ -113,9 +114,13 @@ require_once __DIR__ . '/includes/header.php';
           </div>
         <?php endif; ?>
 
-        <div class="d-flex align-items-center gap-3 pt-2">
+        <div class="d-flex align-items-center gap-3 pt-2 flex-wrap">
           <?php if ($soldOut): ?>
             <span class="badge bg-secondary px-4 py-2 rounded-pill fs-6">Sold Out</span>
+          <?php elseif (is_guest()): ?>
+            <a href="<?= e(app_url('logout.php?next=login')) ?>" class="btn btn-espresso">Sign In to Order</a>
+            <a href="<?= e(app_url('logout.php?next=register')) ?>" class="btn btn-canteen">Register</a>
+            <small class="text-muted">Guests can browse dishes — please sign in or register to place an order.</small>
           <?php else: ?>
             <div class="ec-qty-stepper">
               <button type="button" class="ec-qty-btn" onclick="ECCart.update(<?= $foodId ?>, -1)">-</button>

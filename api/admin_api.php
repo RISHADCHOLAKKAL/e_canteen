@@ -116,12 +116,12 @@ if ($action === 'save_weekly_menu') {
         $notes = trim($info['notes'] ?? '');
         if ($spId <= 0) continue;
         db_execute(
-            "INSERT INTO weekly_menu (day_of_week, special_food_id, notes) VALUES (?, ?, ?)
-             ON DUPLICATE KEY UPDATE special_food_id=VALUES(special_food_id), notes=VALUES(notes)",
-            [$day, $spId, $notes]
+            "INSERT INTO system_settings (setting_key, setting_value, setting_group, description) VALUES (?, ?, 'weekly_menu', ?)
+             ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), description=VALUES(description)",
+            ['weekly_' . $day, (string)$spId, $notes]
         );
     }
-    audit_log($uid, 'admin', 'save_weekly_menu', 'weekly_menu', null, 'Updated weekly schedule');
+    audit_log($uid, 'admin', 'save_weekly_menu', 'system_settings', null, 'Updated weekly schedule');
     json_response(['ok' => true, 'message' => 'Weekly menu saved!']);
 }
 
@@ -149,7 +149,6 @@ if ($action === 'create_staff') {
     $email = strtolower(trim($data['email'] ?? ''));
     $pass = $data['password'] ?? '';
     $roleType = ($data['user_type'] ?? 'kitchen') === 'admin' ? 'admin' : 'kitchen';
-    $roleId = $roleType === 'admin' ? 4 : 3;
     $dept = trim($data['department'] ?? 'Main Kitchen');
     $phone = trim($data['phone'] ?? '');
     $cid = strtoupper(trim($data['college_id'] ?? ('KIT-' . rand(200, 999))));
@@ -162,9 +161,9 @@ if ($action === 'create_staff') {
     }
     $hash = password_hash($pass, PASSWORD_BCRYPT);
     db_execute(
-        "INSERT INTO users (role_id, user_type, name, email, password_hash, college_id, college_id_verified, phone, department, is_active)
+        "INSERT INTO users (role_slug, user_type, name, email, password_hash, college_id, college_id_verified, phone, department, is_active)
          VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, 1)",
-        [$roleId, $roleType, $name, $email, $hash, $cid, $phone ?: null, $dept]
+        [$roleType, $roleType, $name, $email, $hash, $cid, $phone ?: null, $dept]
     );
     audit_log($uid, 'admin', 'create_staff', 'user', (int)db()->lastInsertId(), "Created $roleType $email");
     json_response(['ok' => true]);
@@ -215,18 +214,18 @@ if ($action === 'save_combo') {
     $p2 = (float)(db_fetch_one("SELECT student_price FROM food_items WHERE id=?", [$f2])['student_price'] ?? 0);
     $orig = round($p1 + $p2, 2);
     $cPrice = max(5.0, round($orig - $disc, 2));
-    $pdo = db();
-    $pdo->beginTransaction();
+    $itemsJson = json_encode([
+        ['food_item_id' => $f1, 'quantity' => 1],
+        ['food_item_id' => $f2, 'quantity' => 1],
+    ]);
     try {
-        $pdo->prepare("INSERT INTO combo_offers (name, description, original_total, combo_price, discount_amount, source, status, is_active, approved_by) VALUES (?, 'Custom admin combo deal', ?, ?, ?, 'admin', 'approved', 1, ?)")
-            ->execute([$name, $orig, $cPrice, $disc, $uid]);
-        $cid = (int)$pdo->lastInsertId();
-        $pdo->prepare("INSERT INTO combo_items (combo_id, food_item_id, quantity) VALUES (?, ?, 1), (?, ?, 1)")
-            ->execute([$cid, $f1, $cid, $f2]);
-        $pdo->commit();
+        db_execute(
+            "INSERT INTO combo_offers (name, description, items_json, original_total, combo_price, discount_amount, source, status, is_active, approved_by)
+             VALUES (?, 'Custom admin combo deal', ?, ?, ?, ?, 'admin', 'approved', 1, ?)",
+            [$name, $itemsJson, $orig, $cPrice, $disc, $uid]
+        );
         json_response(['ok' => true]);
     } catch (Throwable $e) {
-        $pdo->rollBack();
         json_response(['ok' => false, 'error' => $e->getMessage()], 400);
     }
 }

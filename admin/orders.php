@@ -12,11 +12,9 @@ if ($statusFilter !== 'all') {
 }
 
 $orders = db_fetch_all(
-    "SELECT o.*, COALESCE(u.name, CONCAT('Guest: ', o.guest_name), 'Guest') AS customer_name,
-            p.payment_method, p.transaction_ref, p.is_demo_mode, ct.table_number
+    "SELECT o.*, COALESCE(u.name, CONCAT('Guest: ', o.guest_name), 'Guest') AS customer_name, ct.table_number
      FROM orders o
      LEFT JOIN users u ON u.id = o.user_id
-     LEFT JOIN payments p ON p.order_id = o.id
      LEFT JOIN canteen_tables ct ON ct.id = o.table_id
      WHERE $where
      ORDER BY o.created_at DESC LIMIT 100",
@@ -24,12 +22,12 @@ $orders = db_fetch_all(
 );
 
 $refunds = db_fetch_all(
-    "SELECT p.amount, p.refund_reason AS reason, p.refund_ref, p.status, o.order_code, COALESCE(u.name, o.guest_name, 'Customer') AS req_name
-     FROM payments p
-     JOIN orders o ON o.id = p.order_id
+    "SELECT o.total_amount AS amount, o.refund_reason AS reason, o.refund_ref, o.payment_status AS status, o.order_code,
+            COALESCE(u.name, o.guest_name, 'Customer') AS req_name
+     FROM orders o
      LEFT JOIN users u ON u.id = o.user_id
-     WHERE p.status IN ('refund_requested','refunded') OR p.refund_ref IS NOT NULL
-     ORDER BY COALESCE(p.refunded_at, p.created_at) DESC LIMIT 20"
+     WHERE o.payment_status IN ('refund_requested','refunded') OR o.refund_ref IS NOT NULL
+     ORDER BY COALESCE(o.refunded_at, o.created_at) DESC LIMIT 20"
 );
 
 $pageTitle = 'Orders & Demo Payments';
