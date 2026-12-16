@@ -25,7 +25,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const idempotencyKey = idempInput?.value || '';
     const tableId = Number(document.getElementById('selectedTableIdInput')?.value || 0);
     const serviceMode = document.getElementById('orderServiceModeInput')?.value || '';
-    const guestName = document.getElementById('guestNameInput')?.value?.trim() || '';
+    const guestNameEl = document.getElementById('guestNameInput');
+    const guestName = guestNameEl ? guestNameEl.value.trim() : '';
+    if (guestNameEl && guestName.length < 2) {
+      EC.toast('Please enter your name (at least 2 characters) for the order & payment.', 'error');
+      guestNameEl.focus();
+      return;
+    }
 
     payBtn.disabled = true;
     if (procModal) procModal.show();

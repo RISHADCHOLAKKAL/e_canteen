@@ -26,7 +26,12 @@ require_once __DIR__ . '/includes/header.php';
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
       <h2 class="ec-section-title mb-1">My Cart</h2>
-      <p class="ec-section-sub mb-0">Review your dishes, apply coupons &amp; proceed to demo checkout.</p>
+      <p class="ec-section-sub mb-0">
+        Review your dishes, apply coupons &amp; proceed to demo checkout.
+        <?php if (is_guest()): ?>
+          <span class="badge rounded-pill ms-1" style="background:var(--ec-amber-soft);color:var(--ec-espresso);">Ordering as Guest: <?= e(current_user_name()) ?></span>
+        <?php endif; ?>
+      </p>
     </div>
     <a href="<?= e(app_url('menu.php')) ?>" class="btn btn-outline-espresso btn-sm"><i class="bi bi-arrow-left"></i> Add More Items</a>
   </div>

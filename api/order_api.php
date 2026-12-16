@@ -74,10 +74,15 @@ if ($action === 'checkout') {
     $notes = trim($data['notes'] ?? '');
     $tableId = (int)($data['table_id'] ?? 0);
     $reqServiceMode = trim($data['service_mode'] ?? '');
-    if (is_guest() && !empty($data['guest_name'])) {
-        $gName = substr(trim((string)$data['guest_name']), 0, 60);
+    if (is_guest()) {
+        $gName = mb_substr(trim((string)($data['guest_name'] ?? '')), 0, 60);
         if ($gName !== '') {
+            if (mb_strlen($gName) < 2) {
+                json_response(['ok' => false, 'error' => 'Please enter a valid guest name (at least 2 characters).'], 400);
+            }
             $_SESSION['user_name'] = $gName;
+        } elseif (mb_strlen(trim((string)($_SESSION['user_name'] ?? ''))) < 2 || $_SESSION['user_name'] === 'Guest') {
+            json_response(['ok' => false, 'error' => 'Please enter your name (at least 2 characters) to complete the guest order and payment.'], 400);
         }
     }
 

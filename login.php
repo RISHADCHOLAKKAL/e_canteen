@@ -119,7 +119,7 @@ require_once __DIR__ . '/includes/header.php';
           </div>
           <button type="submit" class="btn btn-espresso w-100 rounded-3 py-2 fw-bold mb-3">CONTINUE AS GUEST</button>
           <div class="p-3 rounded-3 small" style="background:var(--ec-amber-soft); border:1px solid #FFCC80; color:#5D4037;">
-            Guest mode is browse-only. Please sign in or register to add items and place orders.
+            Guest: normal prices only. Order and pay directly with your name (no account required). No student discount, favorites, history or AI picks.
           </div>
         </div>
       </form>

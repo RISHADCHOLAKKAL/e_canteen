@@ -109,10 +109,13 @@ require_once __DIR__ . '/includes/header.php';
           </div>
 
           <?php if (is_guest()): ?>
-          <div class="mb-3">
-            <label class="form-label small fw-semibold">Your Name (for Order / Counter Call)</label>
-            <input type="text" id="guestNameInput" class="form-control rounded-3" maxlength="60"
-                   placeholder="Enter your name (optional)" value="<?= current_user_name() !== 'Guest' ? e(current_user_name()) : '' ?>">
+          <div class="p-3 rounded-3 mb-3 border" style="background:#FFF8EE; border-color:var(--ec-peach)!important;">
+            <label for="guestNameInput" class="form-label small fw-bold mb-1" style="color:var(--ec-espresso);">
+              <i class="bi bi-person-badge me-1"></i> Guest Name (Order &amp; Demo Payment Under) *
+            </label>
+            <input type="text" id="guestNameInput" class="form-control rounded-3" minlength="2" maxlength="60" required
+                   placeholder="Enter your name" value="<?= current_user_name() !== 'Guest' ? e(current_user_name()) : '' ?>">
+            <small class="text-muted">No login or registration required — your receipt and token will be issued under this name.</small>
           </div>
           <?php endif; ?>
 

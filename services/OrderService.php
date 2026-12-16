@@ -353,7 +353,7 @@ class OrderService {
                 $orderCode, $userId, $guestName, $customerRole, $serviceMode, $validatedTableId, $couponId, $idempotencyKey ?: null,
                 $summary['subtotal_normal'], $summary['role_discount'], $summary['combo_discount'],
                 $summary['coupon_discount'], $summary['tax_amount'], $summary['total_amount'],
-                $paymentMethod, $txRef, json_encode(['demo' => true, 'method' => $paymentMethod]),
+                $paymentMethod, $txRef, json_encode(['demo' => true, 'method' => $paymentMethod, 'payer_name' => $userId ? current_user_name() : $guestName]),
                 $initHist, $summary['estimated_prep_min'], $notes ?: null
             ]);
             $orderId = (int)$pdo->lastInsertId();
